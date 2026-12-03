@@ -1,0 +1,31 @@
+/* BaleSync Field Kiosk 전용 보조 스타일
+ * - 하단 고정 [최근 입력 취소 (Undo)] 바 및 LucianBottomTabBar(#041)와 시각적으로 겹치지 않도록
+ *   LucianUndoToast(#435)를 화면 상단 중앙(Safe-area 반영)에 배치합니다.
+ */
+
+.field-top-toast.u435 {
+  top: max(12px, env(safe-area-inset-top));
+  bottom: auto;
+  width: min(540px, calc(100vw - 24px));
+  z-index: 80;
+}
+
+@keyframes field-card-flash {
+  0% {
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.9), 0 0 28px rgba(16, 185, 129, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.18), 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.field-card-highlighted {
+  animation: field-card-flash 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field-card-highlighted {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.85);
+  }
+}

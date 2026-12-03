@@ -1,0 +1,626 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Boxes,
+  Calendar,
+  Columns2,
+  Download,
+  ExternalLink,
+  Factory,
+  Menu,
+  RefreshCw,
+  RotateCcw,
+  Ship,
+  Smartphone,
+  Tags,
+  X,
+} from 'lucide-react';
+import { LucianThemeToggle } from '@/components/lucian';
+import { useBaleSync } from '@/lib/store/balesync-store';
+import type { CurrencyCode } from '@/types/balesync';
+
+/**
+ * BaleSync ERP — PC 통합 관제 레이아웃 (/admin/*)
+ * - Lucian 시맨틱 토큰(--ux-*) 기반으로 웜 라이트 ↔ 고대비 슬레이트 다크 모드를 매끄럽게 지원합니다.
+ * - 사이드바 5개 메뉴에 prefetch={true}를 적용하고, 스토어의 사전 캐싱된 selectedComputedStocks를
+ *   재사용하여 페이지 이동 및 클릭 반응속도를 최적화했습니다.
+ */
+
+interface NavItemConfig {
+  href: string;
+  ko: string;
+  en: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  countText?: string;
+  alert?: boolean;
+}
+
+const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
+  '/admin/production': { ko: '일일 생산 관제', en: 'Daily Production' },
+  '/admin/inventory': { ko: '현재고 및 자산 현황', en: 'Current Inventory' },
+  '/admin/shipments': { ko: '컨테이너 출고/선적', en: 'Container & Shipment' },
+  '/admin/items': { ko: '품목 및 단가표', en: 'Item & Price Master' },
+  '/admin/devices': { ko: '현장 기기 페어링', en: 'Device Pairing' },
+};
+
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const {
+    state,
+    isHydrated,
+    syncMode,
+    selectedDate,
+    setSelectedDate,
+    currency,
+    setCurrency,
+    selectedComputedStocks,
+    getDailyClosing,
+    resetDemoData,
+  } = useBaleSync();
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [splitPreviewOpen, setSplitPreviewOpen] = useState(false);
+  const [previewRoute, setPreviewRoute] = useState<string>('/field');
+  const [iframeKey, setIframeKey] = useState(0);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  const dailyClosing = useMemo(
+    () => getDailyClosing(selectedDate),
+    [getDailyClosing, selectedDate]
+  );
+
+  const navStats = useMemo(() => {
+    let todayProdBales = 0;
+    let totalStockBales = 0;
+    for (const row of selectedComputedStocks) {
+      todayProdBales += row.todayProdQty;
+      totalStockBales += row.currentStockQty;
+    }
+    const pressDiff = todayProdBales - dailyClosing.press_total_bales;
+    const activeDevices = state.devices.filter((d) => d.is_active);
+    const onlineDevices = activeDevices.filter((d) => d.is_paired).length;
+    return {
+      todayProdBales,
+      pressDiff,
+      totalStockBales,
+      totalShipments: state.shipments.length,
+      activeItems: state.items.filter((i) => i.is_active).length,
+      onlineDevices,
+      totalActiveDevices: activeDevices.length,
+    };
+  }, [
+    dailyClosing.press_total_bales,
+    selectedComputedStocks,
+    state.devices,
+    state.items,
+    state.shipments.length,
+  ]);
+
+  const navItems = useMemo<NavItemConfig[]>(
+    () => [
+      {
+        href: '/admin/production',
+        ko: '일일 생산 관제',
+        en: 'Daily Production',
+        icon: Factory,
+        countText:
+          navStats.pressDiff !== 0
+            ? `${navStats.pressDiff > 0 ? `+${navStats.pressDiff}` : navStats.pressDiff}`
+            : `${navStats.todayProdBales}`,
+        alert: navStats.pressDiff !== 0,
+      },
+      {
+        href: '/admin/inventory',
+        ko: '현재고 및 자산 현황',
+        en: 'Current Inventory',
+        icon: Boxes,
+        countText: navStats.totalStockBales.toLocaleString('en-US'),
+      },
+      {
+        href: '/admin/shipments',
+        ko: '컨테이너 출고/선적',
+        en: 'Container & Shipment',
+        icon: Ship,
+        countText: `${navStats.totalShipments}`,
+      },
+      {
+        href: '/admin/items',
+        ko: '품목 및 단가표',
+        en: 'Item & Price Master',
+        icon: Tags,
+        countText: `${navStats.activeItems}`,
+      },
+      {
+        href: '/admin/devices',
+        ko: '현장 기기 페어링',
+        en: 'Device Pairing',
+        icon: Smartphone,
+        countText: `${navStats.onlineDevices}/${navStats.totalActiveDevices}`,
+      },
+    ],
+    [navStats]
+  );
+
+  const currentTitle = useMemo(() => {
+    const matchedKey = Object.keys(ROUTE_TITLES).find(
+      (k) => pathname === k || pathname.startsWith(`${k}/`)
+    );
+    return matchedKey
+      ? ROUTE_TITLES[matchedKey]
+      : { ko: 'BaleSync ERP', en: 'Admin' };
+  }, [pathname]);
+
+  const handleOpenFieldWindow = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const popup = window.open(
+      '/field',
+      'BaleSyncFieldWindow',
+      'width=440,height=860,noopener=no'
+    );
+    if (!popup) setSplitPreviewOpen(true);
+    else popup.focus();
+  }, []);
+
+  const handleCurrencyChange = useCallback(
+    (next: CurrencyCode) => setCurrency(next),
+    [setCurrency]
+  );
+
+  const handleConfirmReset = useCallback(() => {
+    resetDemoData();
+    setResetConfirmOpen(false);
+    setIframeKey((prev) => prev + 1);
+  }, [resetDemoData]);
+
+  return (
+    <div
+      className="min-h-screen flex"
+      style={{ background: 'var(--ux-page)', color: 'var(--ux-ink)' }}
+    >
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* 좌측 슬림 사이드바 (w-60) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-60 shrink-0 border-r flex flex-col transition-transform duration-150 lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+        style={{
+          background: 'var(--ux-surface)',
+          borderColor: 'var(--ux-line)',
+        }}
+        aria-label="관리자 메뉴 (Admin Navigation)"
+      >
+        <div
+          className="h-14 px-4 border-b flex items-center justify-between"
+          style={{ borderColor: 'var(--ux-line)' }}
+        >
+          <Link
+            href="/admin/production"
+            prefetch
+            className="flex items-center gap-2.5 min-w-0 focus:outline-none"
+          >
+            <span
+              className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 text-white"
+              style={{
+                background: 'var(--ux-accent)',
+                boxShadow: '0 8px 18px -10px var(--ux-accent)',
+              }}
+            >
+              <Boxes className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[14px] font-bold tracking-tight leading-none">
+                BaleSync
+              </div>
+              <div
+                className="text-[11px] truncate mt-1 leading-none"
+                style={{ color: 'var(--ux-ink-3)' }}
+              >
+                {state.organization.name.split('(')[0].trim()}
+              </div>
+            </div>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-1.5 rounded-lg"
+            style={{ color: 'var(--ux-ink-2)' }}
+            aria-label="닫기"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* 5대 메뉴 (즉시 프리패치 적용) */}
+        <nav className="flex-1 px-2.5 py-3 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch
+                aria-current={isActive ? 'page' : undefined}
+                className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl transition-all"
+                style={{
+                  background: isActive ? 'var(--ux-accent-soft)' : 'transparent',
+                  color: isActive ? 'var(--ux-ink)' : 'var(--ux-ink-2)',
+                  boxShadow: isActive
+                    ? 'inset 0 0 0 1px color-mix(in srgb, var(--ux-accent) 26%, transparent)'
+                    : 'none',
+                }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Icon
+                    className="w-4 h-4 shrink-0"
+                    style={{
+                      color: isActive ? 'var(--ux-accent)' : 'var(--ux-ink-3)',
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold leading-tight truncate">
+                      {item.ko}
+                    </div>
+                    <div
+                      className="text-[10.5px] leading-tight truncate mt-0.5"
+                      style={{ color: 'var(--ux-ink-3)' }}
+                    >
+                      {item.en}
+                    </div>
+                  </div>
+                </div>
+
+                {isHydrated && item.countText && (
+                  <span
+                    className="shrink-0 text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full"
+                    style={{
+                      background: item.alert
+                        ? 'var(--ux-warn-soft)'
+                        : isActive
+                          ? 'var(--ux-surface)'
+                          : 'var(--ux-surface-2)',
+                      color: item.alert
+                        ? 'var(--ux-warn)'
+                        : isActive
+                          ? 'var(--ux-accent)'
+                          : 'var(--ux-ink-3)',
+                    }}
+                  >
+                    {item.countText}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* 태블릿 앱(.apk) 설치 바로가기 */}
+        <div className="px-2.5 pb-2.5">
+          <Link
+            href="/download"
+            prefetch
+            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors hover:opacity-90"
+            style={{
+              background: 'var(--ux-surface-2)',
+              color: 'var(--ux-ink)',
+              border: '1px solid var(--ux-line)',
+            }}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <Download
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: 'var(--ux-accent)' }}
+              />
+              <span className="truncate">태블릿 앱 (.apk)</span>
+            </span>
+            <span
+              className="text-[10px] font-mono shrink-0"
+              style={{ color: 'var(--ux-ink-3)' }}
+            >
+              /download
+            </span>
+          </Link>
+        </div>
+
+        {/* 하단 미니멀 상태바 */}
+        <div
+          className="px-3.5 py-3 border-t flex items-center justify-between gap-2 text-[11px]"
+          style={{
+            borderColor: 'var(--ux-line)',
+            color: 'var(--ux-ink-3)',
+          }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: 'var(--ux-mint)' }}
+            />
+            <span className="truncate font-medium">
+              {syncMode === 'SUPABASE' ? 'Supabase Live' : 'LAN Sync Ready'}
+            </span>
+          </div>
+
+          {!resetConfirmOpen ? (
+            <button
+              type="button"
+              onClick={() => setResetConfirmOpen(true)}
+              title="데모 데이터 초기화 (Reset Demo)"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-colors cursor-pointer hover:opacity-80"
+              style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink-2)' }}
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>초기화</span>
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleConfirmReset}
+                className="px-2 py-0.5 rounded-md text-white font-semibold cursor-pointer"
+                style={{ background: 'var(--ux-danger)' }}
+              >
+                확인
+              </button>
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                className="px-2 py-0.5 rounded-md cursor-pointer"
+                style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink-2)' }}
+              >
+                취소
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* 우측 메인 영역 */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* 단일 행 글래스 헤더 (h-14) */}
+        <header
+          className="sticky top-0 z-30 h-14 backdrop-blur-md border-b px-4 lg:px-6 flex items-center justify-between gap-3"
+          style={{
+            background: 'var(--ux-glass)',
+            borderColor: 'var(--ux-line)',
+          }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-1.5 rounded-lg"
+              style={{ color: 'var(--ux-ink-2)' }}
+              aria-label="메뉴 열기"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h1 className="text-[15px] font-bold tracking-tight truncate">
+                {currentTitle.ko}
+              </h1>
+              <span
+                className="hidden sm:inline text-xs font-medium truncate"
+                style={{ color: 'var(--ux-ink-3)' }}
+              >
+                {currentTitle.en}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <label className="lx-input inline-flex items-center gap-1.5 h-8 px-2.5 text-xs">
+              <Calendar
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: 'var(--ux-ink-3)' }}
+              />
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedDate(e.target.value);
+                }}
+                aria-label="작업 기준일 (Work Date)"
+                className="bg-transparent text-xs font-semibold tabular-nums focus:outline-none cursor-pointer"
+              />
+            </label>
+
+            <div
+              className="hidden sm:inline-flex items-center h-8 p-0.5 rounded-[10px]"
+              style={{
+                background: 'var(--ux-surface-2)',
+                border: '1px solid var(--ux-line)',
+              }}
+              role="group"
+              aria-label="통화 전환 (Currency)"
+            >
+              {(['USD', 'KRW'] as const).map((c) => {
+                const active = currency === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => handleCurrencyChange(c)}
+                    className="h-7 px-2.5 rounded-[8px] text-[11px] font-semibold transition-all cursor-pointer"
+                    style={{
+                      background: active ? 'var(--ux-surface)' : 'transparent',
+                      color: active ? 'var(--ux-ink)' : 'var(--ux-ink-3)',
+                      boxShadow: active
+                        ? '0 2px 6px -2px var(--ux-shadow-strong)'
+                        : 'none',
+                    }}
+                  >
+                    {c === 'USD' ? 'USD $' : 'KRW ₩'}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Lucian #447 낮밤 다크/라이트 테마 스위치 */}
+            <LucianThemeToggle />
+
+            {/* 현장 화면 열기 + 분할 프리뷰 */}
+            <div className="inline-flex items-center">
+              <button
+                type="button"
+                onClick={handleOpenFieldWindow}
+                className="lx-btn-primary inline-flex items-center gap-1.5 h-8 px-3 !rounded-r-none text-xs cursor-pointer"
+                title="모바일 현장 화면 미리보기 / 새 창 열기 (/field)"
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">현장 화면 (/field)</span>
+                <span className="md:hidden">/field</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSplitPreviewOpen((prev) => !prev)}
+                aria-pressed={splitPreviewOpen}
+                title="우측 분할 미리보기 열기/닫기"
+                className="inline-flex items-center justify-center h-8 w-8 rounded-r-[10px] border-l border-white/20 text-white transition-colors cursor-pointer"
+                style={{
+                  background: splitPreviewOpen ? 'var(--ux-mint)' : 'var(--ux-accent)',
+                  filter: splitPreviewOpen ? 'none' : 'brightness(0.92)',
+                }}
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 flex min-w-0">
+          <main className="flex-1 min-w-0 p-4 lg:p-6">
+            {!isHydrated ? (
+              <div className="space-y-4">
+                <div className="lx-card h-16" />
+                <div className="lx-card h-96" />
+              </div>
+            ) : (
+              children
+            )}
+          </main>
+
+          {splitPreviewOpen && (
+            <aside
+              className="hidden xl:flex w-[400px] shrink-0 border-l flex-col sticky top-14 h-[calc(100vh-3.5rem)]"
+              style={{
+                background: 'var(--ux-surface)',
+                borderColor: 'var(--ux-line)',
+              }}
+              aria-label="현장 모바일 프리뷰 (Field Preview)"
+            >
+              <div
+                className="h-11 px-3 border-b flex items-center justify-between gap-2"
+                style={{ borderColor: 'var(--ux-line)' }}
+              >
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewRoute('/field/pair');
+                      setIframeKey((k) => k + 1);
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                    style={{
+                      background:
+                        previewRoute === '/field/pair'
+                          ? 'var(--ux-accent-soft)'
+                          : 'transparent',
+                      color:
+                        previewRoute === '/field/pair'
+                          ? 'var(--ux-accent)'
+                          : 'var(--ux-ink-3)',
+                    }}
+                  >
+                    PIN 페어링
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewRoute('/field/work');
+                      setIframeKey((k) => k + 1);
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                    style={{
+                      background:
+                        previewRoute !== '/field/pair'
+                          ? 'var(--ux-accent-soft)'
+                          : 'transparent',
+                      color:
+                        previewRoute !== '/field/pair'
+                          ? 'var(--ux-accent)'
+                          : 'var(--ux-ink-3)',
+                    }}
+                  >
+                    현장 카운터
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIframeKey((k) => k + 1)}
+                    className="p-1.5 rounded-lg cursor-pointer"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                    title="새로고침"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                  <a
+                    href={previewRoute}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-1.5 rounded-lg"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                    title="새 탭으로 열기"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setSplitPreviewOpen(false)}
+                    className="p-1.5 rounded-lg cursor-pointer"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                    title="닫기"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <iframe
+                key={`${previewRoute}-${iframeKey}`}
+                ref={iframeRef}
+                src={previewRoute}
+                title="BaleSync Field Preview"
+                className="flex-1 w-full border-0"
+                style={{ background: 'var(--ux-page)' }}
+              />
+            </aside>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

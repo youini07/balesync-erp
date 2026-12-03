@@ -1,0 +1,263 @@
+/* Lucian UX/UI Prompt #472 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#472 */
+
+.u472 {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+
+.u472-c {
+  position: relative;
+  width: 100%;
+  padding: 18px 20px 16px;
+  border-radius: 20px;
+  background: var(--ux-surface);
+  background: light-dark(var(--ux-surface), var(--ux-surface-2));
+  box-shadow: 0 0 0 1px var(--ux-line), 0 1px 2px var(--ux-shadow), 0 20px 40px -26px var(--ux-shadow-strong);
+}
+
+.u472-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.u472-hd h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  color: var(--ux-ink);
+}
+
+.u472-sw {
+  display: grid;
+  justify-items: end;
+  align-items: center;
+  min-height: 22px;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.u472-sw > p {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ux-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  transition: opacity .22s var(--ux-ease), transform .45s cubic-bezier(.34, 1.5, .5, 1), filter .22s;
+}
+
+.u472-sw b {
+  font-weight: 800;
+  color: var(--ux-ink);
+}
+
+.u472-sw > .u472-us {
+  display: flex;
+}
+
+.u472-si {
+  opacity: 0;
+  transform: translateY(12px);
+  filter: blur(2px);
+}
+
+.u472-si i {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  transition: background-color .2s;
+}
+
+.u472-si em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--ux-ink-3);
+}
+
+.u472.is-hl .u472-us {
+  opacity: 0;
+  transform: translateY(-12px);
+  filter: blur(2px);
+}
+
+.u472.is-hl .u472-si {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.u472-si.is-tick {
+  animation: u472-tick .4s cubic-bezier(.34, 1.6, .5, 1);
+}
+
+@keyframes u472-tick {
+  from { transform: translateY(5px); }
+}
+
+/* 막대: 칸마다 30px 높이의 포인터 영역이 있고, 보이는 막대(::before)는 기본 14px에서 활성 시 24px로 부풀어 오릅니다 */
+.u472-bar {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  height: 30px;
+  margin: 12px 0 10px;
+  width: 100%;
+}
+
+.u472-s {
+  position: relative;
+  flex: none;
+  width: 0;
+  height: 100%;
+  min-width: 0;
+  cursor: pointer;
+  transition: width .95s cubic-bezier(.22, .9, .24, 1), opacity .3s var(--ux-ease);
+  transition-delay: calc(var(--u472-i, 0) * 90ms + 120ms), 0s;
+}
+
+.u472.is-in .u472-s {
+  width: var(--u472-w, 0%);
+}
+
+.u472.is-in .u472-s.is-nonzero {
+  min-width: 6px;
+}
+
+.u472-s[data-k="empty"] {
+  flex: 1;
+  width: auto !important;
+  cursor: default;
+}
+
+.u472-s::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 4px;
+  background: var(--u472-c, var(--ux-accent));
+  transition: height .5s cubic-bezier(.34, 1.8, .5, 1), margin-top .5s cubic-bezier(.34, 1.8, .5, 1), border-radius .3s, filter .3s;
+}
+
+.u472-s:first-child::before {
+  border-radius: 7px 4px 4px 7px;
+}
+
+.u472-s:last-child::before {
+  border-radius: 4px 7px 7px 4px;
+}
+
+.u472-s:only-child::before {
+  border-radius: 7px;
+}
+
+.u472.is-hl .u472-s {
+  opacity: .36;
+}
+
+.u472.is-hl .u472-s.is-on {
+  opacity: 1;
+}
+
+.u472-s.is-on::before {
+  height: 24px;
+  margin-top: -12px;
+  border-radius: 7px;
+}
+
+.u472-lg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 -4px;
+  padding: 0;
+  list-style: none;
+}
+
+.u472-lg li {
+  display: inline-flex;
+}
+
+.u472-lg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+  transition: background-color .2s, color .2s;
+}
+
+.u472-lg button:hover,
+.u472-lg button.is-on {
+  background: var(--ux-surface-2);
+  background: light-dark(var(--ux-surface-2), var(--ux-surface-3));
+  color: var(--ux-ink);
+}
+
+.u472 .u472-lg button:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 1px;
+}
+
+.u472-lg i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--u472-c, var(--ux-accent));
+  transition: transform .4s cubic-bezier(.34, 1.8, .5, 1);
+}
+
+.u472-lg button.is-on i {
+  transform: scale(1.38);
+}
+
+.u472-lg .u472-pct {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--ux-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.u472-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .u472-c {
+    padding: 15px 14px 14px;
+    border-radius: 18px;
+  }
+  .u472-sw {
+    justify-items: start;
+    width: 100%;
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "BaleSync Field — 현장 베일 카운터 (Field Counter)",
+  "short_name": "BaleSync Field",
+  "description": "헌옷 베일 수출 공장 현장 작업자용 실시간 품목 카운트 및 쓰레기 계근 PWA",
+  "start_url": "/field",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

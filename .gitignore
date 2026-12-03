@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+.balesync-data.json
+.balesync-data.json.*.tmp
+.balesync-scale-config.json
+.balesync-scale-config.json.*.tmp
+android-kiosk/.gradle/
+android-kiosk/app/build/
+android-kiosk/build/
+android-kiosk/local.properties
+android-kiosk/*.keystore
+android-kiosk/*.jks

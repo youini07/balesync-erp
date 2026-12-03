@@ -1,0 +1,274 @@
+/* Lucian UX/UI Prompt #478 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#478 */
+.u478 {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.u478-c {
+  position: relative;
+  width: 100%;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--ux-surface);
+  box-shadow:
+    inset 0 1px 0 var(--ux-glass-line),
+    0 0 0 1px var(--ux-line),
+    0 18px 40px -24px var(--ux-shadow-strong);
+}
+
+/* QR 판: 테마와 상관없이 흰 바탕에 짙은 점(카메라가 가장 잘 읽는 조합) */
+.u478-q {
+  position: relative;
+  width: 212px;
+  height: 212px;
+  margin: 8px auto 0;
+  padding: 12px;
+  border-radius: 18px;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow:
+    0 0 0 1px rgba(22, 21, 27, 0.08),
+    0 10px 24px -14px rgba(22, 21, 27, 0.35);
+}
+
+.u478-q > svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.u478-br {
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(1.12);
+  transition:
+    opacity 0.3s var(--ux-ease),
+    transform 0.6s cubic-bezier(0.34, 1.6, 0.5, 1);
+}
+
+.u478-br i {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid var(--ux-accent);
+  border-radius: 7px;
+}
+
+.u478-br i:nth-child(1) {
+  left: 0;
+  top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 10px 0 0 0;
+}
+
+.u478-br i:nth-child(2) {
+  right: 0;
+  top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-radius: 0 10px 0 0;
+}
+
+.u478-br i:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  border-right: 0;
+  border-top: 0;
+  border-radius: 0 0 0 10px;
+}
+
+.u478-br i:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-top: 0;
+  border-radius: 0 0 10px 0;
+}
+
+.u478.is-in .u478-br {
+  opacity: 1;
+  transform: none;
+}
+
+.u478-sc {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.u478-sc i {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 0;
+  height: 48px;
+  margin-top: -48px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--ux-accent) 16%, transparent) 70%,
+    color-mix(in srgb, var(--ux-accent) 48%, transparent) 96%,
+    transparent
+  );
+  opacity: 0;
+}
+
+.u478-sc i::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ux-accent);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--ux-accent) 55%, transparent);
+}
+
+.u478.is-in .u478-sc i {
+  animation: u478-scan 4.2s cubic-bezier(0.45, 0.05, 0.35, 1) 0.45s infinite;
+}
+
+@keyframes u478-scan {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  6% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 1;
+    transform: translateY(258px);
+  }
+  44%,
+  100% {
+    opacity: 0;
+    transform: translateY(258px);
+  }
+}
+
+.u478-u {
+  margin: 14px 0 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--ux-surface-2);
+  border: 1px solid var(--ux-line);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--ux-ink-2);
+  text-align: center;
+  word-break: break-all;
+}
+
+.u478-cp {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ux-ink);
+  color: var(--ux-surface);
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.7, 0.5, 1),
+    background-color 0.35s var(--ux-ease);
+}
+
+.u478-cp:hover {
+  transform: translateY(-1px);
+}
+
+.u478-cp:active {
+  transform: scale(0.97);
+  transition-duration: 0.1s;
+}
+
+.u478 .u478-cp:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 3px;
+}
+
+.u478-cp > span {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition:
+    opacity 0.2s,
+    transform 0.45s cubic-bezier(0.34, 1.6, 0.5, 1),
+    filter 0.2s;
+}
+
+.u478-cp > span + span {
+  opacity: 0;
+  transform: translateY(12px);
+  filter: blur(3px);
+}
+
+.u478-cp svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.u478-cp .ck path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  transition: stroke-dashoffset 0.35s var(--ux-ease) 0.18s;
+}
+
+.u478-cp.is-ok {
+  background: var(--ux-mint);
+  color: #ffffff;
+  animation: u478-ok 0.5s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+@keyframes u478-ok {
+  35% {
+    transform: scale(1.03);
+  }
+}
+
+.u478-cp.is-ok > span:first-child {
+  opacity: 0;
+  transform: translateY(-12px);
+  filter: blur(3px);
+}
+
+.u478-cp.is-ok > span + span {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.u478-cp.is-ok .ck path {
+  stroke-dashoffset: 0;
+}
+
+.u478-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,331 @@
+/* Lucian UX/UI Prompt #480 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#480 */
+/* Lucian UX/UI Prompt #406 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#406 */
+
+.u480 {
+  position: relative;
+  width: 100%;
+  max-width: 368px;
+  margin: 0 auto;
+}
+
+.u480-c {
+  position: relative;
+  width: 100%;
+  padding: 22px 18px 14px;
+  border-radius: 26px;
+  background: var(--ux-surface);
+  background: light-dark(var(--ux-surface), var(--ux-surface-2));
+  box-shadow: 0 0 0 1px var(--ux-line-2), 0 2px 6px var(--ux-shadow), 0 24px 48px -26px var(--ux-shadow-strong);
+}
+
+.u480-t {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  text-align: center;
+  color: var(--ux-ink);
+  transition: color .3s;
+}
+
+.u480-t.is-swap {
+  animation: u480-swap .4s var(--ux-ease);
+}
+
+@keyframes u480-swap {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* #406 6칸 인증 슬롯 + 민트 체크 병합 영역 */
+.u406-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.u406-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 44px);
+  gap: 8px;
+}
+
+.u406-row.is-shake {
+  animation: u406-shake .45s cubic-bezier(.36, .07, .19, .97);
+}
+
+@keyframes u406-shake {
+  15% { transform: translateX(-8px); }
+  35% { transform: translateX(7px); }
+  55% { transform: translateX(-4px); }
+  75% { transform: translateX(2px); }
+}
+
+.u406-b {
+  position: relative;
+  width: 44px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: var(--ux-page);
+  box-shadow: inset 0 0 0 1.5px var(--ux-line-2);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  transition: box-shadow .2s, background-color .3s, transform .55s var(--ux-spring), opacity .3s;
+  transition-delay: 0s, 0s, calc(var(--d, 0) * 35ms), calc(var(--d, 0) * 35ms);
+}
+
+.u406-b:hover {
+  box-shadow: inset 0 0 0 1.5px var(--ux-ink-3);
+}
+
+.u406-b.is-fill {
+  background: var(--ux-surface);
+  box-shadow: inset 0 0 0 1.5px var(--ux-ink-3);
+}
+
+.u406-b.is-cur {
+  box-shadow: inset 0 0 0 2px var(--ux-accent), 0 0 0 4px var(--ux-accent-soft);
+}
+
+.u406-b:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+.u406-g {
+  font-size: 23px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ux-ink);
+  pointer-events: none;
+}
+
+.u406-g.is-pop {
+  animation: u406-pop .45s var(--ux-spring);
+}
+
+@keyframes u406-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(.4);
+  }
+}
+
+.u406-row.is-err .u406-b {
+  box-shadow: inset 0 0 0 1.5px var(--ux-danger);
+  background: color-mix(in srgb, var(--ux-danger) 10%, var(--ux-surface));
+}
+
+.u406-row.is-err .u406-g {
+  color: var(--ux-danger);
+}
+
+.u406-row.is-busy .u406-b {
+  animation: u406-wave .8s var(--ux-ease) infinite;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@keyframes u406-wave {
+  40% { transform: translateY(-4px); }
+}
+
+.u406-row.is-merge .u406-b {
+  transform: translateX(var(--mx, 0px)) scale(.35);
+  opacity: 0;
+  background: var(--ux-mint);
+  box-shadow: none;
+}
+
+.u406-row.is-merge .u406-g {
+  opacity: 0;
+  transition: opacity .15s;
+}
+
+.u406-ck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  opacity: 0;
+  transform: scale(.2);
+  pointer-events: none;
+  transition: transform .6s var(--ux-spring) .18s, opacity .2s .18s;
+}
+
+.u406-ck circle {
+  fill: var(--ux-mint);
+}
+
+.u406-ck path {
+  fill: none;
+  stroke: #052E16;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  transition: stroke-dashoffset .45s var(--ux-ease) .42s;
+}
+
+.u406-row.is-merge + .u406-ck {
+  opacity: 1;
+  transform: none;
+}
+
+.u406-row.is-merge + .u406-ck path {
+  stroke-dashoffset: 0;
+}
+
+/* 오류 안내 메시지 */
+.u480-m {
+  min-height: 20px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ux-danger);
+  text-align: center;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity .2s, transform .35s cubic-bezier(.34, 1.6, .5, 1);
+}
+
+.u480-m.is-on {
+  opacity: 1;
+  transform: none;
+}
+
+/* #480 터치 숫자 키패드 */
+.u480-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 54px;
+  gap: 6px;
+  transition: opacity .3s;
+}
+
+.u480-pad.is-lock {
+  opacity: .4;
+  pointer-events: none;
+}
+
+.u480-k {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  background: none;
+  color: var(--ux-ink);
+  font-size: 23px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  touch-action: manipulation;
+}
+
+.u480-k::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 14px;
+  background: var(--ux-surface-2);
+  background: light-dark(var(--ux-surface-2), var(--ux-surface-3));
+  opacity: .55;
+  transform: scale(.96);
+  transition: opacity .22s, transform .38s cubic-bezier(.34, 1.6, .5, 1), background-color .2s;
+}
+
+.u480-k:hover::before {
+  opacity: .9;
+  transform: scale(1);
+}
+
+.u480-k.is-down::before,
+.u480-k:active::before {
+  opacity: 1;
+  transform: scale(1.04);
+  background: var(--ux-accent-soft);
+  transition-duration: .08s, .12s;
+}
+
+.u480-k span {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .3s cubic-bezier(.34, 1.8, .5, 1), opacity .18s, filter .18s;
+}
+
+.u480-k.is-down span,
+.u480-k:active span {
+  transform: scale(.86);
+}
+
+.u480-k.is-mix span {
+  opacity: 0;
+  transform: translateY(-8px) scale(.8);
+  filter: blur(3px);
+}
+
+.u480 .u480-k:focus-visible {
+  outline: none;
+}
+
+.u480 .u480-k:focus-visible::before {
+  opacity: 1;
+  transform: none;
+  box-shadow: inset 0 0 0 2px var(--ux-accent);
+}
+
+.u480-fn {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ux-ink-2);
+}
+
+.u480-fn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.u480-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 375px) {
+  .u480-c {
+    padding: 18px 12px 12px;
+  }
+  .u406-row {
+    grid-template-columns: repeat(6, 40px);
+    gap: 6px;
+  }
+  .u406-b {
+    width: 40px;
+    height: 50px;
+  }
+  .u480-pad {
+    grid-auto-rows: 50px;
+  }
+}

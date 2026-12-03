@@ -1,0 +1,7 @@
+{
+  "name": "balesync-harness",
+  "displayName": "BaleSync ERP Multi-Agent Harness",
+  "version": "1.0.0",
+  "description": "헌옷 베일 수출 ERP(BaleSync) 전용 6인 하네스 에이전트 번들 (스키마/시드, 실시간 수불원장, PC 관제, 현장 PWA, Lucian UX/UI 최적화, QA 검증).",
+  "repository": "https://github.com/Seokwoooo/lucian-uxui-prompt"
+}

@@ -1,0 +1,141 @@
+/* Lucian UX/UI Prompt #039 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#039 */
+/* Lucian UX/UI Prompt #416 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#416 */
+
+.u039 {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.u039-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  border-radius: 999px;
+}
+
+.u039-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.u039-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 100%;
+  width: max-content;
+  padding: 5px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line);
+}
+
+.u039-pill {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: var(--w, 84px);
+  border-radius: 999px;
+  background: var(--ux-ink);
+  transform: translateX(var(--x, 5px));
+  box-shadow: 0 8px 16px -10px var(--ux-shadow-strong);
+  transition: transform .5s var(--ux-spring), width .5s var(--ux-spring);
+  pointer-events: none;
+}
+
+.u039-pill.is-instant {
+  transition: none !important;
+}
+
+.u039-tab {
+  position: relative;
+  z-index: 1;
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ux-ink-2);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: color .3s var(--ux-ease);
+}
+
+.u039-tab:hover {
+  color: var(--ux-ink);
+}
+
+.u039-tab[aria-selected="true"] {
+  color: var(--ux-page);
+}
+
+.u039-tab:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+.u039-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tab-c, var(--ux-accent));
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .28);
+}
+
+.u039-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: var(--ux-surface);
+  color: var(--ux-ink-2);
+  transition: background-color .3s var(--ux-ease), color .3s var(--ux-ease);
+}
+
+.u039-tab[aria-selected="true"] .u039-badge {
+  background: rgba(128, 128, 128, .24);
+  color: var(--ux-page);
+}
+
+/* 현장 키오스크용 대형 탭 모드 (size="lg") */
+.u039.is-lg .u039-tabs {
+  padding: 6px;
+  gap: 4px;
+}
+
+.u039.is-lg .u039-pill {
+  top: 6px;
+  bottom: 6px;
+}
+
+.u039.is-lg .u039-tab {
+  height: 48px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.u039.is-lg .u039-badge {
+  height: 22px;
+  font-size: 12px;
+}

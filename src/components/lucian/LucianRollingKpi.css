@@ -1,0 +1,201 @@
+/* Lucian UX/UI Prompt #098 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#098 */
+
+.u098 {
+  --u098-tone: var(--ux-accent);
+  --u098-row-h: 40px;
+  --u098-fs: 32px;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 18px 16px;
+  border-radius: 22px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line), 0 22px 44px -32px var(--ux-shadow-strong);
+  overflow: hidden;
+  transition: box-shadow .25s var(--ux-ease), transform .3s var(--ux-spring);
+}
+
+.u098[data-tone="blue"] {
+  --u098-tone: var(--ux-accent);
+}
+.u098[data-tone="emerald"] {
+  --u098-tone: var(--ux-mint);
+}
+.u098[data-tone="amber"] {
+  --u098-tone: var(--ux-warn);
+}
+.u098[data-tone="slate"] {
+  --u098-tone: var(--ux-ink-2);
+}
+
+.u098.is-dense {
+  --u098-row-h: 34px;
+  --u098-fs: 25px;
+}
+
+.u098-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--ux-ink-2);
+  min-width: 0;
+}
+
+.u098-live {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--u098-tone);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--u098-tone) 50%, transparent);
+  animation: u098-live 1.8s ease-out infinite;
+}
+
+.u098[data-tone="slate"] .u098-live {
+  animation: none;
+  opacity: .65;
+}
+
+@keyframes u098-live {
+  to {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--u098-tone) 0%, transparent);
+  }
+}
+
+.u098-tt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.u098-ic {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--u098-tone) 12%, var(--ux-surface-2));
+  color: var(--u098-tone);
+}
+
+.u098-num {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  height: var(--u098-row-h);
+  margin-top: 10px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  font-size: var(--u098-fs);
+  font-weight: 850;
+  letter-spacing: -.035em;
+  line-height: var(--u098-row-h);
+  font-variant-numeric: tabular-nums;
+  color: var(--ux-ink);
+  max-width: 100%;
+}
+
+.u098-col {
+  display: inline-flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d, 0) * -1 * var(--u098-row-h)));
+  transition: transform .9s cubic-bezier(.3, 1.25, .5, 1);
+  transition-delay: calc(var(--i, 0) * 45ms);
+}
+
+.u098-col span {
+  height: var(--u098-row-h);
+  display: block;
+}
+
+.u098-sym {
+  display: inline-block;
+  white-space: pre;
+}
+
+.u098-sym.sm {
+  font-size: .56em;
+  font-weight: 750;
+  letter-spacing: -.01em;
+  color: var(--ux-ink-2);
+  margin-left: 3px;
+}
+
+.u098-dl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ux-ink-3);
+  position: relative;
+  z-index: 1;
+}
+
+.u098-bd {
+  --c: var(--u098-tone);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 15%, transparent);
+  color: var(--c);
+  font-size: 12px;
+  font-weight: 800;
+  transition: color .3s, background-color .3s;
+}
+
+.u098-bd svg {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+  flex: none;
+  transition: transform .4s var(--ux-spring);
+}
+
+.u098-bd.dn svg {
+  transform: rotate(180deg);
+}
+
+.u098-sub {
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.u098-glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--u098-tone), color-mix(in srgb, var(--u098-tone) 25%, transparent));
+  opacity: .75;
+  pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .u098 {
+    --u098-row-h: 34px;
+    --u098-fs: 26px;
+    padding: 15px 14px 14px;
+    border-radius: 18px;
+  }
+  .u098.is-dense {
+    --u098-row-h: 28px;
+    --u098-fs: 21px;
+  }
+}

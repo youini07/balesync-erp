@@ -1,0 +1,335 @@
+/* Lucian UX/UI Prompt #092 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#092 */
+
+.u092 {
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 22px 18px 20px;
+  border-radius: 24px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line-2), 0 24px 48px -32px var(--ux-shadow-strong);
+  overflow: hidden;
+  text-align: center;
+}
+
+/* 상단 현재 적용된 필터 칩 스트립 */
+.u092-fs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.u092-ch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  min-height: 34px;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--ux-line-2);
+  border-radius: 999px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  touch-action: manipulation;
+  animation: u092-chin .4s var(--ux-spring) backwards;
+  transition: background-color .2s var(--ux-ease), border-color .2s var(--ux-ease), transform .3s var(--ux-spring);
+}
+
+.u092-ch span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u092-ch svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  padding: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ux-ink) 12%, transparent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.u092-ch:hover {
+  transform: translateY(-1px);
+  background: var(--ux-surface-3);
+  border-color: var(--ux-accent);
+}
+
+.u092-ch:active {
+  transform: scale(.95);
+}
+
+@keyframes u092-chin {
+  from {
+    opacity: 0;
+    transform: scale(.75);
+  }
+}
+
+.u092-rs {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px dashed var(--ux-line-2);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ux-ink-2);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: color .2s, border-color .2s, background-color .2s;
+}
+
+.u092-rs:hover {
+  color: var(--ux-ink);
+  border-color: var(--ux-accent);
+  background: var(--ux-accent-soft);
+}
+
+.u092-rs svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 빈 선반 스캔 돋보기 일러스트 */
+.u092-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.u092-art {
+  width: 146px;
+  height: 86px;
+}
+
+.u092-art svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.u092-shelf {
+  stroke: var(--ux-line-2);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 2 9;
+}
+
+.u092-lens {
+  animation: u092-scan 3.6s ease-in-out infinite;
+}
+
+@keyframes u092-scan {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(46px, 10px) rotate(8deg); }
+  50% { transform: translate(78px, -4px) rotate(-4deg); }
+  75% { transform: translate(30px, -8px) rotate(-10deg); }
+}
+
+.u092-lens circle {
+  fill: color-mix(in srgb, var(--ux-accent) 16%, transparent);
+  stroke: var(--ux-ink);
+  stroke-width: 4.5;
+}
+
+.u092-lens path {
+  stroke: var(--ux-ink);
+  stroke-width: 6.5;
+  stroke-linecap: round;
+}
+
+.u092-lens .gl {
+  fill: none;
+  stroke: #FFFFFF;
+  stroke-opacity: .75;
+  stroke-width: 2.8;
+}
+
+.u092-nt {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -.03em;
+  color: var(--ux-ink);
+}
+
+.u092-ns {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+  line-height: 1.45;
+}
+
+/* 필터 해제 시 복원 수량 미리보기 버튼 리스트 */
+.u092-sgs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+  margin-top: 16px;
+}
+
+.u092-sg {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--ux-line-2);
+  border-radius: 14px;
+  background: var(--ux-surface-2);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ux-ink-2);
+  text-align: left;
+  touch-action: manipulation;
+  animation: u092-up .45s var(--ux-spring) backwards;
+  animation-delay: calc(var(--i, 0) * 80ms + .06s);
+  transition: background-color .2s, border-color .2s, transform .3s var(--ux-spring);
+}
+
+@keyframes u092-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(.96);
+  }
+}
+
+.u092-sg:hover {
+  background: var(--ux-surface-3);
+  border-color: var(--ux-accent);
+  color: var(--ux-ink);
+}
+
+.u092-sg:active {
+  transform: scale(.98);
+}
+
+.u092-sg s {
+  min-height: 28px;
+  max-width: 55%;
+  padding: 2px 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--ux-surface);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--ux-danger);
+  text-decoration-thickness: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ux-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u092-sg .u092-sg-txt {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.u092-sg b {
+  color: var(--ux-accent);
+  font-weight: 850;
+}
+
+.u092-sg svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .3s var(--ux-spring);
+}
+
+.u092-sg:hover svg {
+  transform: translateX(3px);
+}
+
+/* 추천 검색어 알약 모드 */
+.u092-sgs.pop {
+  flex-direction: row;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.u092-sgs.pop .u092-sg {
+  width: auto;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--ux-ink);
+}
+
+/* 현장 키오스크 장갑 터치용 대형 사이즈 (/field/work, 48px+ 보장) */
+.u092.is-lg {
+  padding: 26px 18px 24px;
+}
+
+.u092.is-lg .u092-ch,
+.u092.is-lg .u092-rs {
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.u092.is-lg .u092-sg {
+  min-height: 54px;
+  padding: 8px 16px 8px 12px;
+  font-size: 14px;
+  border-radius: 16px;
+}
+
+.u092.is-lg .u092-sgs.pop .u092-sg {
+  min-height: 48px;
+  padding: 0 18px;
+}
+
+@media (max-width: 420px) {
+  .u092 {
+    padding: 18px 12px 16px;
+  }
+  .u092-sg {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .u092-sg s {
+    max-width: 100%;
+  }
+}

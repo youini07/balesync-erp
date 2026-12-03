@@ -1,0 +1,593 @@
+import type {
+  BaleItem,
+  BaleSyncStateSnapshot,
+  CategoryKo,
+  DailyCategoryMetric,
+  DailyClosing,
+  Organization,
+  PairedDevice,
+  RealtimeFeedEvent,
+  Shipment,
+  ShipmentLineItem,
+  StockLedgerEntry,
+} from '@/types/balesync';
+import { DEFAULT_ORG_ID, SEED_ITEMS, SEED_ITEM_BY_CODE } from './seed-items';
+
+export { DEFAULT_ORG_ID } from './seed-items';
+
+/**
+ * 시연 및 초기 진입 시 기본 선택되는 당일 작업 일자
+ */
+export const DEFAULT_WORK_DATE = '2026-12-02';
+
+const PREV_WORK_DATE = '2026-12-01';
+const BASE_STOCK_DATE = '2026-11-20';
+
+/** 결정론적 시드 엔티티 UUID 상수 */
+const DEVICE_ID_MAIN_PRESS = '20000000-0000-4000-8000-000000000001';
+const DEVICE_ID_PANTS_TEAM = '20000000-0000-4000-8000-000000000002';
+const DEVICE_ID_JACKET_TEAM = '20000000-0000-4000-8000-000000000003';
+
+const CLOSING_ID_PREV = '30000000-0000-4000-8000-000000000001';
+const CLOSING_ID_TODAY = '30000000-0000-4000-8000-000000000002';
+
+const SHIPMENT_ID_MANILA = '50000000-0000-4000-8000-000000000001';
+const SHIPMENT_ID_JAKARTA = '50000000-0000-4000-8000-000000000002';
+const SHIPMENT_ID_PHNOM_PENH = '50000000-0000-4000-8000-000000000003';
+
+/**
+ * 시드 코드 오타로 인한 런타임 정합성 깨짐을 즉시 감지하기 위한 안전 조회 헬퍼
+ */
+function requireSeedItem(code: string): BaleItem {
+  const found = SEED_ITEM_BY_CODE[code];
+  if (!found) {
+    throw new Error(`[BaleSync Seed Error] 존재하지 않는 품목 코드입니다: ${code}`);
+  }
+  return found;
+}
+
+/**
+ * 순번 기반 결정론적 원장 UUID 생성기
+ */
+function buildLedgerId(seq: number): string {
+  return `80000000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
+}
+
+/**
+ * 순번 기반 결정론적 카테고리 메트릭 UUID 생성기
+ */
+function buildMetricId(seq: number): string {
+  return `40000000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
+}
+
+/**
+ * 상차 예정 품목 튜플([품목코드, 수량])을 ShipmentLineItem 배열로 변환합니다.
+ * 거래 시점의 품목 기준 단가를 applied_unit_price로 스냅샷 보존합니다.
+ */
+function buildShipmentLines(specs: ReadonlyArray<readonly [code: string, qty: number]>): ShipmentLineItem[] {
+  return specs.map(([code, qty]) => {
+    const item = requireSeedItem(code);
+    return {
+      item_id: item.id,
+      qty,
+      applied_unit_price: item.unit_price,
+    };
+  });
+}
+
+/**
+ * 쓰레기 다회차 계근 배열로부터 합계(trash_total_kg)를 자동 합산하여 메트릭 엔티티를 생성합니다.
+ */
+function buildCategoryMetric(
+  seq: number,
+  closingId: string,
+  workDate: string,
+  categoryKo: CategoryKo,
+  trashWeights: number[],
+  shopOutQty: number
+): DailyCategoryMetric {
+  const totalKg = Number(trashWeights.reduce((sum, w) => sum + w, 0).toFixed(2));
+  return {
+    id: buildMetricId(seq),
+    closing_id: closingId,
+    work_date: workDate,
+    category_ko: categoryKo,
+    trash_weights_json: [...trashWeights],
+    trash_total_kg: totalKg,
+    shop_out_qty: shopOutQty,
+  };
+}
+
+/**
+ * 실제 가동 중인 헌옷 베일 수출 창고의 초기 데모 상태 스냅샷을 생성합니다.
+ * - 호출 시마다 독립적인 배열·객체 사본을 반환하여 메모리 참조 오염(Mutation)을 방지합니다.
+ * - 원장(stock_ledger) 단일 진실 공급원 원칙에 따라:
+ *   1) SHIPPED(컨테이너 #1) 및 OUTBOUND(컨테이너 #2)만 음수 SHIPMENT 원장으로 차감되며,
+ *   2) PREPARING(컨테이너 #3)은 상차 명세만 보존하고 창고 현재고는 차감하지 않습니다.
+ *   3) 금일('2026-12-02') 전산 생산 합계는 정확히 47 Bales, 압축기 카운트(press_total_bales)는 50으로
+ *      설정되어 첫 화면 진입 즉시 '오차 -3 Bales (Mismatch)' 검증 UX를 체험할 수 있습니다.
+ */
+export function createInitialDemoState(): BaleSyncStateSnapshot {
+  // 1. 업체 마스터 (Organization)
+  const organization: Organization = {
+    id: DEFAULT_ORG_ID,
+    name: '글로벌 그린텍스 수출센터 (Global GreenTex Export)',
+    default_currency: 'USD',
+    exchange_rate_krw: 1400,
+    created_at: '2026-01-01T00:00:00Z',
+  };
+
+  // 2. 현장 페어링 기기 3대 (Devices)
+  // - 2번 기기(742910)는 미연결(is_paired: false)로 두어 /field/pair 화면에서 즉시 연결 시연 가능
+  const devices: PairedDevice[] = [
+    {
+      id: DEVICE_ID_MAIN_PRESS,
+      org_id: DEFAULT_ORG_ID,
+      device_name: '1번 압축기 메인 태블릿 (Press #1 Main Tablet)',
+      assigned_category: 'ALL',
+      pairing_pin: '261202',
+      pin_expires_at: '2027-12-31T23:59:59Z',
+      device_token: 'balesync-tok-press-main-001',
+      is_active: true,
+      is_paired: true,
+      last_seen_at: '2026-12-02T05:24:30Z',
+      created_at: '2026-11-01T09:00:00Z',
+    },
+    {
+      id: DEVICE_ID_PANTS_TEAM,
+      org_id: DEFAULT_ORG_ID,
+      device_name: '바지·청바지팀 태블릿 (Pants & Jeans Tablet)',
+      assigned_category: '바지',
+      pairing_pin: '742910',
+      pin_expires_at: '2027-12-31T23:59:59Z',
+      device_token: 'balesync-tok-pants-team-002',
+      is_active: true,
+      is_paired: false,
+      last_seen_at: null,
+      created_at: '2026-12-02T00:15:00Z',
+    },
+    {
+      id: DEVICE_ID_JACKET_TEAM,
+      org_id: DEFAULT_ORG_ID,
+      device_name: '자켓·패딩팀 스마트폰 (Jackets & Parkas Phone)',
+      assigned_category: '자켓',
+      pairing_pin: '883401',
+      pin_expires_at: '2027-12-31T23:59:59Z',
+      device_token: 'balesync-tok-jacket-team-003',
+      is_active: true,
+      is_paired: true,
+      last_seen_at: '2026-12-02T05:21:15Z',
+      created_at: '2026-11-15T09:00:00Z',
+    },
+  ];
+
+  // 3. 일일 마감 시트 (Daily Closings)
+  // - 12/01: 전산 62 Bales === 압축기 62 Bales (CONFIRMED 마감 완료)
+  // - 12/02: 전산 47 Bales vs 압축기 50 Bales -> 오차 -3 Bales (OPEN 실시간 검증 중)
+  const closings: DailyClosing[] = [
+    {
+      id: CLOSING_ID_PREV,
+      org_id: DEFAULT_ORG_ID,
+      work_date: PREV_WORK_DATE,
+      press_total_bales: 62,
+      status: 'CONFIRMED',
+      memo: '1·2호 압축기 계수기 62베일 전산 일치 마감 완료 (Verified 62 Bales)',
+    },
+    {
+      id: CLOSING_ID_TODAY,
+      org_id: DEFAULT_ORG_ID,
+      work_date: DEFAULT_WORK_DATE,
+      press_total_bales: 50,
+      status: 'OPEN',
+      memo: '오후 압축기 계수기(50) 대비 전산 체크(47) -3베일 마대 표기 확인 중 (Checking -3 Bale Gap)',
+    },
+  ];
+
+  // 4. 파트별 쓰레기 다회차 계근 및 매장 반출 (Daily Category Metrics)
+  const categoryMetrics: DailyCategoryMetric[] = [
+    // 전일('2026-12-01') 마감 확정 메트릭
+    buildCategoryMetric(1, CLOSING_ID_PREV, PREV_WORK_DATE, '바지', [92, 85, 74, 68, 81], 5),
+    buildCategoryMetric(2, CLOSING_ID_PREV, PREV_WORK_DATE, '아동', [44, 51, 39], 2),
+    buildCategoryMetric(3, CLOSING_ID_PREV, PREV_WORK_DATE, '상의', [78, 69, 83, 62], 7),
+    buildCategoryMetric(4, CLOSING_ID_PREV, PREV_WORK_DATE, '스웨터', [61, 54, 48], 2),
+    buildCategoryMetric(5, CLOSING_ID_PREV, PREV_WORK_DATE, '자켓', [89, 96, 72, 65], 4),
+    buildCategoryMetric(6, CLOSING_ID_PREV, PREV_WORK_DATE, '소품', [47, 53, 41], 3),
+    buildCategoryMetric(7, CLOSING_ID_PREV, PREV_WORK_DATE, '보루', [36, 31], 0),
+
+    // 금일('2026-12-02') 실시간 다회차 계근 메트릭 (7대 카테고리 전수 포함)
+    buildCategoryMetric(8, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '바지', [88, 94, 43, 61, 39, 90], 4),
+    buildCategoryMetric(9, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '아동', [46, 52, 38], 2),
+    buildCategoryMetric(10, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '상의', [72, 65, 81], 6),
+    buildCategoryMetric(11, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '스웨터', [58, 63, 49], 1),
+    buildCategoryMetric(12, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '자켓', [95, 84, 76, 68], 5),
+    buildCategoryMetric(13, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '소품', [41, 55, 37], 3),
+    buildCategoryMetric(14, CLOSING_ID_TODAY, DEFAULT_WORK_DATE, '보루', [34, 29], 0),
+  ];
+
+  // 5. 컨테이너 출고 및 선적 내역 3건 (Shipments)
+  const manilaSpecs: ReadonlyArray<readonly [string, number]> = [
+    ['005-ASP', 25],
+    ['LBJ', 24],
+    ['MBJ', 22],
+    ['CSW', 26],
+    ['09-R', 28],
+    ['RTS', 35],
+    ['07M', 18],
+    ['LCD', 16],
+    ['18', 18],
+    ['BAG-A', 15],
+    ['#180', 18],
+    ['WIP-A', 20],
+  ];
+
+  const jakartaSpecs: ReadonlyArray<readonly [string, number]> = [
+    ['124SM', 32],
+    ['LBJ', 22],
+    ['MBJ', 20],
+    ['03L', 20],
+    ['03M', 20],
+    ['117', 22],
+    ['MTM', 20],
+    ['32', 18],
+    ['CDN', 18],
+    ['PZJ', 18],
+    ['12', 16],
+    ['WIP-C', 16],
+  ];
+
+  const phnomPenhSpecs: ReadonlyArray<readonly [string, number]> = [
+    ['005-ASP', 18],
+    ['005-N', 22],
+    ['LBJ', 20],
+    ['MBJ', 18],
+    ['CSW', 20],
+    ['09-R', 20],
+    ['RTS', 28],
+    ['NAMMI-ST', 16],
+    ['17', 16],
+    ['WIP-A', 18],
+  ];
+
+  const shipments: Shipment[] = [
+    {
+      id: SHIPMENT_ID_MANILA,
+      org_id: DEFAULT_ORG_ID,
+      ship_date: '2026-11-28',
+      title: '26.11.28 컨테이너 #1 (마닐라 / Philippines)',
+      container_no: 'MSCU-8492014 (40HC)',
+      buyer_name: 'Manila Ukay Trading Co.',
+      status: 'SHIPPED',
+      shipped_at: '2026-11-29',
+      memo: '부산신항 출항 완료 · B/L 발행 확정 (Vessel Departed)',
+      lines: buildShipmentLines(manilaSpecs),
+      created_at: '2026-11-27T09:30:00Z',
+    },
+    {
+      id: SHIPMENT_ID_JAKARTA,
+      org_id: DEFAULT_ORG_ID,
+      ship_date: '2026-12-01',
+      title: '26.12.01 컨테이너 #2 (자카르타 / Indonesia)',
+      container_no: 'CMAU-5120987 (40HC)',
+      buyer_name: 'PT Nusantara Garment Jaya',
+      status: 'OUTBOUND',
+      shipped_at: null,
+      memo: '창고 상차·반출 완료 (재고 차감됨) · 12/04 선박 출항 대기 (CY Gate-In)',
+      lines: buildShipmentLines(jakartaSpecs),
+      created_at: '2026-12-01T08:00:00Z',
+    },
+    {
+      id: SHIPMENT_ID_PHNOM_PENH,
+      org_id: DEFAULT_ORG_ID,
+      ship_date: '2026-12-02',
+      title: '26.12.02 컨테이너 #3 (캄보디아 프놈펜 상차대기)',
+      container_no: 'SITG-3094412 (40HC)',
+      buyer_name: 'Phnom Penh Mekong Apparel',
+      status: 'PREPARING',
+      shipped_at: null,
+      memo: '오후 4시 컨테이너 배차 예정 · 출고준비 중으로 창고 현재고 차감 보류 (Stock Held)',
+      lines: buildShipmentLines(phnomPenhSpecs),
+      created_at: '2026-12-02T01:20:00Z',
+    },
+  ];
+
+  // 6. 통합 재고 수불 원장 (Stock Ledger — 단일 진실 공급원)
+  const ledger: StockLedgerEntry[] = [];
+  let ledgerSeq = 0;
+
+  const pushLedger = (entry: Omit<StockLedgerEntry, 'id' | 'org_id'>) => {
+    ledgerSeq += 1;
+    ledger.push({
+      id: buildLedgerId(ledgerSeq),
+      org_id: DEFAULT_ORG_ID,
+      ...entry,
+    });
+  };
+
+  // 6-A. 창고 기초 생산 입고 ('2026-11-20', 7대 카테고리 66개 주요 품목)
+  const openingStockSpecs: ReadonlyArray<readonly [code: string, qty: number]> = [
+    // 바지 (20종)
+    ['005-ASP', 55],
+    ['005ASP-0', 24],
+    ['ASP-B0', 18],
+    ['005-N', 48],
+    ['005-CT', 26],
+    ['03L', 46],
+    ['03M', 44],
+    ['11', 22],
+    ['13L', 30],
+    ['13S', 25],
+    ['16J', 28],
+    ['58-0', 32],
+    ['67', 24],
+    ['JS', 22],
+    ['LBJ', 68],
+    ['LBJ-0', 26],
+    ['LEG', 42],
+    ['MBJ', 64],
+    ['MJP', 24],
+    ['MTP', 28],
+    // 아동 (7종)
+    ['006B', 24],
+    ['006-S', 38],
+    ['41', 20],
+    ['CSW', 56],
+    ['CSW-P', 22],
+    ['CTW', 36],
+    ['CD', 24],
+    // 상의 (11종)
+    ['032', 18],
+    ['07-L', 26],
+    ['07M', 34],
+    ['08', 28],
+    ['09-R', 54],
+    ['117', 45],
+    ['LCD', 30],
+    ['MTM', 42],
+    ['MUT', 26],
+    ['RTS', 72],
+    ['NAMMI-ST', 36],
+    // 스웨터 (8종)
+    ['CDN', 38],
+    ['02', 24],
+    ['31', 28],
+    ['32', 36],
+    ['43', 24],
+    ['124F', 28],
+    ['124', 30],
+    ['124SM', 52],
+    // 자켓 (9종)
+    ['12', 28],
+    ['17', 36],
+    ['26', 12],
+    ['69', 24],
+    ['104B', 40],
+    ['106', 24],
+    ['APK104-A', 34],
+    ['PZJ', 36],
+    ['TRC', 20],
+    // 소품 (8종)
+    ['18', 36],
+    ['20', 30],
+    ['21', 20],
+    ['BAG', 28],
+    ['BAG-A', 32],
+    ['BAG-S', 24],
+    ['MB', 26],
+    ['#180', 40],
+    // 보루 (3종)
+    ['WIP-A', 45],
+    ['WIP-C', 38],
+    ['WIP-TW', 26],
+  ];
+
+  for (const [code, qty] of openingStockSpecs) {
+    const item = requireSeedItem(code);
+    pushLedger({
+      tx_date: BASE_STOCK_DATE,
+      tx_type: 'PRODUCTION',
+      item_id: item.id,
+      qty_change: qty,
+      applied_unit_price: item.unit_price,
+      closing_id: null,
+      shipment_id: null,
+      device_id: DEVICE_ID_MAIN_PRESS,
+      note: '11월 누적 창고 기초 압축재고 (Opening Stock)',
+      created_at: '2026-11-20T09:00:00Z',
+    });
+  }
+
+  // 6-B. 컨테이너 #1 출고 차감 ('2026-11-28', SHIPPED 상태 -> 음수 SHIPMENT 원장 반영)
+  for (const [code, qty] of manilaSpecs) {
+    const item = requireSeedItem(code);
+    pushLedger({
+      tx_date: '2026-11-28',
+      tx_type: 'SHIPMENT',
+      item_id: item.id,
+      qty_change: -qty,
+      applied_unit_price: item.unit_price,
+      closing_id: null,
+      shipment_id: SHIPMENT_ID_MANILA,
+      device_id: null,
+      note: '26.11.28 컨테이너 #1 (마닐라 / Philippines) 선적 차감',
+      created_at: '2026-11-28T16:30:00Z',
+    });
+  }
+
+  // 6-C. 전일 일일 생산 입고 ('2026-12-01', 16개 품목 합계 = 62 Bales === press_total_bales 62)
+  const prevDayProductionSpecs: ReadonlyArray<
+    readonly [code: string, qty: number, deviceId: string]
+  > = [
+    ['LBJ', 6, DEVICE_ID_MAIN_PRESS],
+    ['MBJ', 5, DEVICE_ID_MAIN_PRESS],
+    ['005-N', 4, DEVICE_ID_MAIN_PRESS],
+    ['03M', 4, DEVICE_ID_MAIN_PRESS],
+    ['LEG', 3, DEVICE_ID_MAIN_PRESS],
+    ['006-S', 4, DEVICE_ID_MAIN_PRESS],
+    ['CSW', 4, DEVICE_ID_MAIN_PRESS],
+    ['RTS', 6, DEVICE_ID_MAIN_PRESS],
+    ['117', 4, DEVICE_ID_MAIN_PRESS],
+    ['MTM', 4, DEVICE_ID_MAIN_PRESS],
+    ['CDN', 3, DEVICE_ID_MAIN_PRESS],
+    ['124SM', 4, DEVICE_ID_MAIN_PRESS],
+    ['104B', 3, DEVICE_ID_JACKET_TEAM],
+    ['APK104-A', 2, DEVICE_ID_JACKET_TEAM],
+    ['BAG', 3, DEVICE_ID_MAIN_PRESS],
+    ['WIP-C', 3, DEVICE_ID_MAIN_PRESS],
+  ];
+
+  for (const [code, qty, deviceId] of prevDayProductionSpecs) {
+    const item = requireSeedItem(code);
+    pushLedger({
+      tx_date: PREV_WORK_DATE,
+      tx_type: 'PRODUCTION',
+      item_id: item.id,
+      qty_change: qty,
+      applied_unit_price: item.unit_price,
+      closing_id: CLOSING_ID_PREV,
+      shipment_id: null,
+      device_id: deviceId,
+      note: '12/01 일일 생산 마감 입고 (Confirmed Production)',
+      created_at: '2026-12-01T15:00:00Z',
+    });
+  }
+
+  // 6-D. 컨테이너 #2 출고 차감 ('2026-12-01', OUTBOUND 상태 -> 음수 SHIPMENT 원장 반영)
+  for (const [code, qty] of jakartaSpecs) {
+    const item = requireSeedItem(code);
+    pushLedger({
+      tx_date: '2026-12-01',
+      tx_type: 'SHIPMENT',
+      item_id: item.id,
+      qty_change: -qty,
+      applied_unit_price: item.unit_price,
+      closing_id: null,
+      shipment_id: SHIPMENT_ID_JAKARTA,
+      device_id: null,
+      note: '26.12.01 컨테이너 #2 (자카르타 / Indonesia) 당일 출고 차감',
+      created_at: '2026-12-01T17:45:00Z',
+    });
+  }
+
+  // [주의] 컨테이너 #3 ('2026-12-02', PREPARING 상태)는 상차대기 중이므로
+  // orchestration.md 헌법에 따라 stock_ledger에 차감 원장을 생성하지 않습니다.
+
+  // 6-E. 금일 실시간 생산 입고 ('2026-12-02', 18개 품목 총합 = 정확히 47 Bales)
+  // - 정품 45 Bales + 보루 2 Bales = 47 Bales (압축기 50 Bales 대비 -3 Bales 오차 표시!)
+  // - 최근 타건된 주요 항목(LBJ, 104B, WIP-A)은 현장 원탭 Undo 시연을 위해 마지막 +1 트랜잭션을 분리 기록
+  const todayProductionSpecs: ReadonlyArray<
+    readonly [code: string, qty: number, deviceId: string, createdAt: string]
+  > = [
+    ['MBJ', 4, DEVICE_ID_MAIN_PRESS, '2026-12-02T01:10:00Z'],
+    ['005-ASP', 3, DEVICE_ID_MAIN_PRESS, '2026-12-02T01:25:00Z'],
+    ['03L', 2, DEVICE_ID_MAIN_PRESS, '2026-12-02T01:40:00Z'],
+    ['LEG', 3, DEVICE_ID_MAIN_PRESS, '2026-12-02T01:55:00Z'],
+    ['CSW', 3, DEVICE_ID_MAIN_PRESS, '2026-12-02T02:10:00Z'],
+    ['CTW', 2, DEVICE_ID_MAIN_PRESS, '2026-12-02T02:25:00Z'],
+    ['RTS', 4, DEVICE_ID_MAIN_PRESS, '2026-12-02T02:40:00Z'],
+    ['09-R', 3, DEVICE_ID_MAIN_PRESS, '2026-12-02T02:55:00Z'],
+    ['117', 2, DEVICE_ID_MAIN_PRESS, '2026-12-02T03:10:00Z'],
+    ['NAMMI-ST', 2, DEVICE_ID_MAIN_PRESS, '2026-12-02T03:25:00Z'],
+    ['CDN', 2, DEVICE_ID_MAIN_PRESS, '2026-12-02T03:40:00Z'],
+    ['124SM', 3, DEVICE_ID_MAIN_PRESS, '2026-12-02T03:55:00Z'],
+    ['17', 2, DEVICE_ID_JACKET_TEAM, '2026-12-02T04:10:00Z'],
+    ['BAG-A', 2, DEVICE_ID_MAIN_PRESS, '2026-12-02T04:25:00Z'],
+    ['#180', 1, DEVICE_ID_MAIN_PRESS, '2026-12-02T04:40:00Z'],
+    ['LBJ', 4, DEVICE_ID_MAIN_PRESS, '2026-12-02T04:55:00Z'],
+    ['104B', 1, DEVICE_ID_JACKET_TEAM, '2026-12-02T05:05:00Z'],
+    ['WIP-A', 1, DEVICE_ID_MAIN_PRESS, '2026-12-02T05:10:00Z'],
+    ['WIP-A', 1, DEVICE_ID_MAIN_PRESS, '2026-12-02T05:16:00Z'],
+    ['104B', 1, DEVICE_ID_JACKET_TEAM, '2026-12-02T05:21:15Z'],
+    ['LBJ', 1, DEVICE_ID_MAIN_PRESS, '2026-12-02T05:24:30Z'],
+  ];
+
+  for (const [code, qty, deviceId, createdAt] of todayProductionSpecs) {
+    const item = requireSeedItem(code);
+    pushLedger({
+      tx_date: DEFAULT_WORK_DATE,
+      tx_type: 'PRODUCTION',
+      item_id: item.id,
+      qty_change: qty,
+      applied_unit_price: item.unit_price,
+      closing_id: CLOSING_ID_TODAY,
+      shipment_id: null,
+      device_id: deviceId,
+      note: '현장 키오스크 실시간 생산 타건 (Live Press Check)',
+      created_at: createdAt,
+    });
+  }
+
+  // 7. 실시간 관제 초기 피드 5건 (Recent Events — 최신순 정렬)
+  const lbjItem = requireSeedItem('LBJ');
+  const jacket104B = requireSeedItem('104B');
+  const wipAItem = requireSeedItem('WIP-A');
+
+  const recentEvents: RealtimeFeedEvent[] = [
+    {
+      id: '90000000-0000-4000-8000-000000000005',
+      timestamp: '2026-12-02T05:24:30Z',
+      type: 'PRODUCTION_DELTA',
+      item_id: lbjItem.id,
+      item_code: lbjItem.code,
+      category_ko: '바지',
+      delta: 1,
+      today_qty: 5,
+      device_id: DEVICE_ID_MAIN_PRESS,
+      device_name: '1번 압축기 메인 태블릿 (Press #1 Main Tablet)',
+      summary: '[바지 (Pants)] LBJ 여자청바지 +1 Bale (금일 5 Bales) · 1번 압축기 메인 태블릿',
+    },
+    {
+      id: '90000000-0000-4000-8000-000000000004',
+      timestamp: '2026-12-02T05:22:50Z',
+      type: 'TRASH_WEIGHED',
+      category_ko: '바지',
+      trash_kg: 90,
+      device_id: DEVICE_ID_MAIN_PRESS,
+      device_name: '1번 압축기 메인 태블릿 (Press #1 Main Tablet)',
+      summary: '[바지 (Pants)] 쓰레기 6차 계근 +90kg 등록 (금일 누적 415kg)',
+    },
+    {
+      id: '90000000-0000-4000-8000-000000000003',
+      timestamp: '2026-12-02T05:21:15Z',
+      type: 'PRODUCTION_DELTA',
+      item_id: jacket104B.id,
+      item_code: jacket104B.code,
+      category_ko: '자켓',
+      delta: 1,
+      today_qty: 2,
+      device_id: DEVICE_ID_JACKET_TEAM,
+      device_name: '자켓·패딩팀 스마트폰 (Jackets & Parkas Phone)',
+      summary: '[자켓 (Jackets/Coats)] 104B 오리털패딩 +1 Bale (금일 2 Bales) · 자켓·패딩팀 스마트폰',
+    },
+    {
+      id: '90000000-0000-4000-8000-000000000002',
+      timestamp: '2026-12-02T05:16:00Z',
+      type: 'PRODUCTION_DELTA',
+      item_id: wipAItem.id,
+      item_code: wipAItem.code,
+      category_ko: '보루',
+      delta: 1,
+      today_qty: 2,
+      device_id: DEVICE_ID_MAIN_PRESS,
+      device_name: '1번 압축기 메인 태블릿 (Press #1 Main Tablet)',
+      summary: '[보루 (Wiping Rags)] WIP-A A보루 +1 Bale (금일 2 Bales) · 1번 압축기 메인 태블릿',
+    },
+    {
+      id: '90000000-0000-4000-8000-000000000001',
+      timestamp: '2026-12-01T17:45:00Z',
+      type: 'SHIPMENT_STATUS',
+      summary: '[출고완료 (Outbound)] 26.12.01 컨테이너 #2 (자카르타 / Indonesia) 242 Bales 재고 차감 확정',
+    },
+  ];
+
+  return {
+    version: 1,
+    organization,
+    devices,
+    items: SEED_ITEMS.map((item) => ({ ...item })),
+    closings,
+    categoryMetrics,
+    shipments,
+    ledger,
+    recentEvents,
+  };
+}

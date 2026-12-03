@@ -1,0 +1,208 @@
+/* Lucian UX/UI Prompt #018 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#018 */
+
+.u018 {
+  --u018-row-h: 28px;
+  --u018-col-w: 12px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.u018-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 999px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line-2), 0 10px 22px -16px var(--ux-shadow-strong);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.u018-step.is-disabled {
+  opacity: .45;
+  pointer-events: none;
+}
+
+.u018-step.is-shake {
+  animation: u018-no .42s var(--ux-ease);
+}
+
+@keyframes u018-no {
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+.u018-b {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  transition: transform .4s var(--ux-spring), background-color .25s var(--ux-ease), opacity .3s var(--ux-ease);
+}
+
+.u018-b:hover {
+  background: var(--ux-surface-3);
+}
+
+.u018-b:active {
+  transform: scale(.86);
+}
+
+.u018-b:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+.u018-b[aria-disabled="true"] {
+  opacity: .35;
+}
+
+.u018-b svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.u018-b.pl {
+  background: var(--ux-accent);
+  color: var(--ux-accent-ink);
+}
+
+.u018-b.pl:hover {
+  background: color-mix(in srgb, var(--ux-accent) 88%, #000);
+}
+
+.u018-num {
+  display: inline-flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-width: 40px;
+  padding: 0 4px;
+  height: var(--u018-row-h);
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: var(--u018-row-h);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  color: var(--ux-ink);
+}
+
+.u018-col {
+  display: flex;
+  flex-direction: column;
+  width: var(--u018-col-w);
+  transform: translateY(calc(var(--d, 0) * -1 * var(--u018-row-h)));
+  transition: transform .55s var(--ux-spring), width .4s var(--ux-ease), opacity .3s var(--ux-ease);
+}
+
+.u018-col span {
+  height: var(--u018-row-h);
+  text-align: center;
+  display: block;
+}
+
+.u018-col.is-hide {
+  width: 0 !important;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.u018-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 현장 작업자 장갑 터치용 초대형(Jumbo) 키오스크 모드 (/field/work) */
+.u018.is-jumbo {
+  --u018-row-h: 44px;
+  --u018-col-w: 21px;
+  display: flex;
+  width: 100%;
+}
+
+.u018.is-jumbo .u018-step {
+  width: 100%;
+  height: 68px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--ux-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+}
+
+.u018.is-jumbo .u018-b {
+  min-width: 72px;
+  width: auto;
+  height: 56px;
+  padding: 0 16px;
+  border-radius: 15px;
+  font-size: 18px;
+  font-weight: 850;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line-2);
+}
+
+.u018.is-jumbo .u018-b:hover {
+  background: var(--ux-surface-3);
+}
+
+.u018.is-jumbo .u018-b.pl {
+  min-width: 96px;
+  background: var(--ux-mint);
+  color: #052E16;
+  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--ux-mint) 60%, transparent);
+}
+
+.u018.is-jumbo .u018-b.pl:hover {
+  filter: brightness(1.05);
+}
+
+.u018.is-jumbo .u018-num {
+  flex: 1;
+  min-width: 64px;
+  font-size: 33px;
+  font-weight: 900;
+}
+
+@media (max-width: 390px) {
+  .u018.is-jumbo .u018-b {
+    min-width: 62px;
+    padding: 0 12px;
+    font-size: 16px;
+  }
+  .u018.is-jumbo .u018-b.pl {
+    min-width: 80px;
+  }
+  .u018.is-jumbo {
+    --u018-row-h: 38px;
+    --u018-col-w: 18px;
+  }
+  .u018.is-jumbo .u018-num {
+    font-size: 28px;
+  }
+}
