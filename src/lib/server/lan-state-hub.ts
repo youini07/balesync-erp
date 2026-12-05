@@ -50,13 +50,50 @@ function isValidSnapshot(candidate: unknown): candidate is BaleSyncStateSnapshot
   );
 }
 
+const DEFAULT_ORG_NAME = '온누리엘디 무역 (Onnuri LD Trading)';
+const DEFAULT_SECURITY_PIN = '1234';
+
+/**
+ * 기존 영속 파일에 남아있는 옛 데모 회사명 및 누락된 보안 비밀번호를 무손실 마이그레이션합니다.
+ */
+function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapshot {
+  const rawName = snapshot.organization?.name ?? '';
+  const shouldMigrateName =
+    !rawName.trim() ||
+    rawName.includes('글로벌 그린텍스') ||
+    rawName.includes('GreenTex');
+
+  const nextName = shouldMigrateName ? DEFAULT_ORG_NAME : rawName;
+  const nextPin = snapshot.organization?.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+
+  if (
+    nextName === snapshot.organization.name &&
+    nextPin === snapshot.organization.security_pin
+  ) {
+    return snapshot;
+  }
+
+  return {
+    ...snapshot,
+    organization: {
+      ...snapshot.organization,
+      name: nextName,
+      security_pin: nextPin,
+    },
+  };
+}
+
 function readSnapshotFromDisk(): BaleSyncStateSnapshot {
   try {
     if (fs.existsSync(DATA_FILE_PATH)) {
       const raw = fs.readFileSync(DATA_FILE_PATH, 'utf8');
       const parsed: unknown = JSON.parse(raw);
       if (isValidSnapshot(parsed)) {
-        return parsed;
+        const normalized = normalizeSnapshot(parsed);
+        if (normalized !== parsed) {
+          writeSnapshotToDisk(normalized);
+        }
+        return normalized;
       }
     }
   } catch {
@@ -122,8 +159,9 @@ export function commitServerSnapshot(params: {
     ? Math.max(hub.snapshot.version + 1, snapshot.version)
     : Math.max(hub.snapshot.version + 1, snapshot.version);
 
+  const normalizedInput = normalizeSnapshot(snapshot);
   const persisted: BaleSyncStateSnapshot = {
-    ...snapshot,
+    ...normalizedInput,
     version: nextVersion,
   };
 

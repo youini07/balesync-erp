@@ -4,9 +4,9 @@ import './globals.css';
 import { BaleSyncProvider } from '@/lib/store/balesync-store';
 
 export const metadata: Metadata = {
-  title: 'BaleSync ERP — 헌옷 베일 수출 실시간 재고·생산·선적 관제',
+  title: '온누리엘디 무역 · BaleSync ERP — 수출 재고·생산·선적 관제',
   description:
-    '헌옷 압축 베일(Bale) 수출 공장용 PC 통합 관제(/admin) 및 현장 작업자 키오스크 PWA(/field) 실시간 수불 원장 시스템',
+    '온누리엘디 무역(Onnuri LD Trading) 압축 베일(Bale) 수출 공장용 PC 통합 관제(/admin) 및 현장 작업자 키오스크(/field) 실시간 수불 원장 시스템',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: '/icon.svg',

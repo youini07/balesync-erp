@@ -130,6 +130,32 @@ export interface CreateShipmentParams {
   lines: { item_id: string; qty: number; applied_unit_price?: number }[];
 }
 
+export interface ExchangeRateMeta {
+  updatedAt: string | null;
+  source: 'live' | 'cache' | 'fallback';
+  provider: string;
+  isRefreshing: boolean;
+}
+
+export interface UpdateOrganizationSettingsParams {
+  name?: string;
+  currentPin?: string;
+  newPin?: string;
+}
+
+export interface ResetAllStocksParams {
+  securityPin: string;
+  workDate?: string;
+  note?: string;
+}
+
+export interface ResetAllStocksResult {
+  ok: boolean;
+  resetItemCount: number;
+  resetTotalBales: number;
+  error?: string;
+}
+
 export interface BaleSyncContextValue {
   state: BaleSyncStateSnapshot;
   isHydrated: boolean;
@@ -142,6 +168,13 @@ export interface BaleSyncContextValue {
   setCurrency: (c: CurrencyCode) => void;
   exchangeRateKrw: number;
   setExchangeRateKrw: (rate: number) => void;
+  exchangeRateMeta: ExchangeRateMeta;
+  refreshExchangeRate: (force?: boolean) => Promise<void>;
+  verifySecurityPin: (pin: string) => boolean;
+  updateOrganizationSettings: (
+    params: UpdateOrganizationSettingsParams
+  ) => { ok: boolean; error?: string };
+  resetAllStocksToZero: (params: ResetAllStocksParams) => ResetAllStocksResult;
   /** 선택 기준일(selectedDate)의 사전 계산된 재고 캐시 (중복 O(N) 순회 방지) */
   selectedComputedStocks: ComputedItemStock[];
   highlightedItemIds: Record<string, number>;
@@ -420,6 +453,38 @@ function createPinExpiresAtIso(hours = 24): string {
   return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
 }
 
+const DEFAULT_ORG_NAME = '온누리엘디 무역 (Onnuri LD Trading)';
+const DEFAULT_SECURITY_PIN = '1234';
+
+function normalizeClientSnapshot(
+  snapshot: BaleSyncStateSnapshot
+): BaleSyncStateSnapshot {
+  const rawName = snapshot.organization?.name ?? '';
+  const shouldMigrateName =
+    !rawName.trim() ||
+    rawName.includes('글로벌 그린텍스') ||
+    rawName.includes('GreenTex');
+
+  const nextName = shouldMigrateName ? DEFAULT_ORG_NAME : rawName;
+  const nextPin = snapshot.organization?.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+
+  if (
+    nextName === snapshot.organization.name &&
+    nextPin === snapshot.organization.security_pin
+  ) {
+    return snapshot;
+  }
+
+  return {
+    ...snapshot,
+    organization: {
+      ...snapshot.organization,
+      name: nextName,
+      security_pin: nextPin,
+    },
+  };
+}
+
 function prependFeedEvent(
   events: RealtimeFeedEvent[],
   newEvent: RealtimeFeedEvent
@@ -440,6 +505,12 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   const [isServerSynced, setIsServerSynced] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_WORK_DATE);
   const [currency, setCurrencyState] = useState<CurrencyCode>('USD');
+  const [exchangeRateMeta, setExchangeRateMeta] = useState<ExchangeRateMeta>({
+    updatedAt: null,
+    source: 'fallback',
+    provider: 'default',
+    isRefreshing: false,
+  });
   const [highlightedItemIds, setHighlightedItemIds] = useState<
     Record<string, number>
   >({});
@@ -510,13 +581,14 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       if (!isValidSnapshot(incoming)) return;
       if (incoming.version <= stateRef.current.version) return;
 
+      const normalized = normalizeClientSnapshot(incoming);
       const prevTopEventId = stateRef.current.recentEvents[0]?.id;
-      stateRef.current = incoming;
-      setState(incoming);
-      setCurrencyState(incoming.organization.default_currency);
+      stateRef.current = normalized;
+      setState(normalized);
+      setCurrencyState(normalized.organization.default_currency);
 
       if (persistToLocalStorage) {
-        writeSnapshotToStorage(incoming);
+        writeSnapshotToStorage(normalized);
       }
 
       if (explicitHighlightIds && explicitHighlightIds.length > 0) {
@@ -551,10 +623,14 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
         if (isValidSnapshot(parsed)) {
+          const normalizedLocal = normalizeClientSnapshot(parsed);
           hasLocalStoredSnapshot = true;
-          stateRef.current = parsed;
-          setState(parsed);
-          setCurrencyState(parsed.organization.default_currency);
+          stateRef.current = normalizedLocal;
+          setState(normalizedLocal);
+          setCurrencyState(normalizedLocal.organization.default_currency);
+          if (normalizedLocal !== parsed) {
+            writeSnapshotToStorage(normalizedLocal);
+          }
           // 캐시가 존재하는 PC는 스켈레톤 대기 없이 0ms 즉시 렌더링(Stale-While-Revalidate)
           setIsHydrated(true);
         } else {
@@ -580,7 +656,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = (await res.json()) as { snapshot?: BaleSyncStateSnapshot };
           if (!cancelled && data?.snapshot && isValidSnapshot(data.snapshot)) {
-            const serverSnap = data.snapshot;
+            const serverSnap = normalizeClientSnapshot(data.snapshot);
             const localSnap = stateRef.current;
 
             if (!hasLocalStoredSnapshot || serverSnap.version >= localSnap.version) {
@@ -809,19 +885,238 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
 
   const setExchangeRateKrw = useCallback(
     (rate: number) => {
-      const safeRate = Math.max(100, Math.round(Number(rate) || 1400));
+      const safeRate = Math.max(100, Number((Number(rate) || 1400).toFixed(2)));
       commitMutation((base) => ({
         nextState: {
           ...base,
           organization: {
             ...base.organization,
             exchange_rate_krw: safeRate,
+            exchange_rate_updated_at: new Date().toISOString(),
           },
         },
         result: undefined,
       }));
     },
     [commitMutation]
+  );
+
+  /**
+   * 실시간 USD → KRW 환율을 /api/exchange-rate에서 동기화합니다.
+   */
+  const refreshExchangeRate = useCallback(async (force = false) => {
+    setExchangeRateMeta((prev) => ({ ...prev, isRefreshing: true }));
+    try {
+      const res = await fetch(
+        force ? '/api/exchange-rate?force=1' : '/api/exchange-rate',
+        { cache: 'no-store' }
+      );
+      if (!res.ok) throw new Error('Exchange rate fetch failed');
+      const data = (await res.json()) as {
+        rate?: number;
+        updatedAt?: string;
+        source?: 'live' | 'cache' | 'fallback';
+        provider?: string;
+      };
+
+      const nextRate = Number(data.rate);
+      if (Number.isFinite(nextRate) && nextRate > 500 && nextRate < 5000) {
+        const rounded = Number(nextRate.toFixed(2));
+        const updatedAt = data.updatedAt ?? new Date().toISOString();
+        setExchangeRateMeta({
+          updatedAt,
+          source: data.source ?? 'live',
+          provider: data.provider ?? 'live',
+          isRefreshing: false,
+        });
+
+        // 현재 저장된 환율과 차이가 있거나 강제 갱신인 경우 스토어에 동기화
+        if (
+          force ||
+          Math.abs(stateRef.current.organization.exchange_rate_krw - rounded) >= 0.01
+        ) {
+          setState((prev) => {
+            const updated: BaleSyncStateSnapshot = {
+              ...prev,
+              organization: {
+                ...prev.organization,
+                exchange_rate_krw: rounded,
+                exchange_rate_updated_at: updatedAt,
+              },
+            };
+            stateRef.current = updated;
+            writeSnapshotToStorage(updated);
+            return updated;
+          });
+        }
+        return;
+      }
+      setExchangeRateMeta((prev) => ({ ...prev, isRefreshing: false }));
+    } catch {
+      setExchangeRateMeta((prev) => ({ ...prev, isRefreshing: false }));
+    }
+  }, []);
+
+  // 앱 최초 마운트 시 실시간 환율 자동 동기화 + 15분 주기 백그라운드 갱신
+  useEffect(() => {
+    void refreshExchangeRate(false);
+    const intervalId = window.setInterval(() => {
+      void refreshExchangeRate(false);
+    }, 15 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [refreshExchangeRate]);
+
+  const verifySecurityPin = useCallback((pin: string): boolean => {
+    const activePin =
+      stateRef.current.organization.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+    return pin.trim() === activePin;
+  }, []);
+
+  const updateOrganizationSettings = useCallback(
+    (params: UpdateOrganizationSettingsParams): { ok: boolean; error?: string } => {
+      return commitMutation<{ ok: boolean; error?: string }>((base) => {
+        const activePin =
+          base.organization.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+
+        if (params.newPin !== undefined) {
+          if ((params.currentPin ?? '').trim() !== activePin) {
+            return {
+              result: {
+                ok: false,
+                error: '현재 보안 비밀번호가 일치하지 않습니다. (Invalid current PIN)',
+              },
+            };
+          }
+          const cleanNew = params.newPin.trim();
+          if (cleanNew.length < 4 || cleanNew.length > 12) {
+            return {
+              result: {
+                ok: false,
+                error: '새 비밀번호는 4~12자리로 입력해 주세요. (4-12 characters required)',
+              },
+            };
+          }
+        }
+
+        const nextName =
+          params.name !== undefined && params.name.trim()
+            ? params.name.trim()
+            : base.organization.name;
+        const nextPin =
+          params.newPin !== undefined && params.newPin.trim()
+            ? params.newPin.trim()
+            : activePin;
+
+        return {
+          nextState: {
+            ...base,
+            organization: {
+              ...base.organization,
+              name: nextName,
+              security_pin: nextPin,
+            },
+          },
+          result: { ok: true },
+        };
+      });
+    },
+    [commitMutation]
+  );
+
+  /**
+   * 전체 재고 수량 0 리셋 (보안 비밀번호 보호 + stock_ledger ADJUSTMENT 원장 일괄 상계)
+   * - 원장 무결성 원칙을 준수하여 숫자를 덮어쓰지 않고, 현재고가 0이 아닌 모든 품목에
+   *   `-currentStockQty` 만큼 ADJUSTMENT 상계 트랜잭션을 원자적으로 추가합니다.
+   */
+  const resetAllStocksToZero = useCallback(
+    (params: ResetAllStocksParams): ResetAllStocksResult => {
+      return commitMutation<ResetAllStocksResult>((base) => {
+        const activePin =
+          base.organization.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+        if (params.securityPin.trim() !== activePin) {
+          return {
+            result: {
+              ok: false,
+              resetItemCount: 0,
+              resetTotalBales: 0,
+              error: '보안 비밀번호가 올바르지 않습니다. (Invalid security password)',
+            },
+          };
+        }
+
+        const stockByItem = new Map<string, number>();
+        for (const entry of base.ledger) {
+          stockByItem.set(
+            entry.item_id,
+            (stockByItem.get(entry.item_id) ?? 0) + entry.qty_change
+          );
+        }
+
+        const txDate = params.workDate ?? selectedDate;
+        const nowIso = new Date().toISOString();
+        const reasonNote =
+          params.note?.trim() ||
+          '관리자 전체 재고 0 리셋 (Full Stock Reset to Zero)';
+
+        const newEntries: StockLedgerEntry[] = [];
+        const touchedIds: string[] = [];
+        let resetTotalBales = 0;
+
+        for (const item of base.items) {
+          const currentQty = stockByItem.get(item.id) ?? 0;
+          if (currentQty === 0) continue;
+
+          newEntries.push({
+            id: generateEntityId('led'),
+            org_id: base.organization.id,
+            tx_date: txDate,
+            tx_type: 'ADJUSTMENT',
+            item_id: item.id,
+            qty_change: -currentQty,
+            applied_unit_price: item.unit_price,
+            closing_id: null,
+            shipment_id: null,
+            device_id: null,
+            note: reasonNote,
+            created_at: nowIso,
+          });
+          touchedIds.push(item.id);
+          resetTotalBales += Math.abs(currentQty);
+        }
+
+        if (newEntries.length === 0) {
+          return {
+            result: {
+              ok: true,
+              resetItemCount: 0,
+              resetTotalBales: 0,
+            },
+          };
+        }
+
+        const feedEvent: RealtimeFeedEvent = {
+          id: generateEntityId('evt'),
+          timestamp: nowIso,
+          type: 'QUICK_ADJUST',
+          summary: `전체 재고 0 리셋 완료 (${newEntries.length}개 품목 · 총 ${resetTotalBales.toLocaleString('en-US')} Bales 상계)`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            ledger: [...base.ledger, ...newEntries],
+            recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+          },
+          highlightedIds: touchedIds,
+          result: {
+            ok: true,
+            resetItemCount: newEntries.length,
+            resetTotalBales,
+          },
+        };
+      });
+    },
+    [commitMutation, selectedDate]
   );
 
   // -------------------------------------------------------------------------
@@ -2143,6 +2438,11 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       setCurrency,
       exchangeRateKrw: state.organization.exchange_rate_krw,
       setExchangeRateKrw,
+      exchangeRateMeta,
+      refreshExchangeRate,
+      verifySecurityPin,
+      updateOrganizationSettings,
+      resetAllStocksToZero,
       selectedComputedStocks,
       highlightedItemIds: EMPTY_HIGHLIGHTS,
       getComputedStocks,
@@ -2180,6 +2480,11 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       currency,
       setCurrency,
       setExchangeRateKrw,
+      exchangeRateMeta,
+      refreshExchangeRate,
+      verifySecurityPin,
+      updateOrganizationSettings,
+      resetAllStocksToZero,
       selectedComputedStocks,
       getComputedStocks,
       getDailyClosing,

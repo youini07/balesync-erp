@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Minus,
   Plus,
   Search,
@@ -39,11 +41,11 @@ import type {
 /**
  * 신규 컨테이너 출고 등록 및 기존 출고 수정 모달 (Shipment Composer Modal)
  *
- * [비즈니스 및 원장 무결성 의도]
- * 1. 상차 수량 입력 시 해당 품목의 현재고(currentStockQty)를 초과하면 즉시 빨간색
- *    `현재고 초과! (Exceeds Current Stock: 보유 N개)` 경고를 띄워 과출고 사고를 예방합니다.
- * 2. 하단 고정 요약 바에서 7대 카테고리별 상차 베일 소계, 총 베일 수, 총 중량(kg/Ton),
- *    총 수출 금액(단가 스냅샷 기준)을 실시간 집계합니다.
+ * [비즈니스 및 UX 설계 의도]
+ * 1. Lucian 시맨틱 토큰(--ux-*) 기반으로 라이트/다크 테마를 100% 일관되게 따릅니다.
+ * 2. 상차 품목 선택 테이블이 전체 모달 높이의 핵심 영역(flex-1)을 차지하도록 확장하고,
+ *    상단 기본 정보는 컴팩트 2행 + 접기/펼치기 토글로 설계해 한 화면에 많은 품목을 쾌적하게 작업합니다.
+ * 3. 상차 수량 입력 시 보유 현재고(currentStockQty) 초과 시 즉시 경고 배지를 띄워 과출고를 예방합니다.
  */
 
 export interface ShipmentComposerModalProps {
@@ -94,6 +96,7 @@ export function ShipmentComposerModal({
   const [buyerName, setBuyerName] = useState('');
   const [status, setStatus] = useState<ShipmentStatus>('PREPARING');
   const [memo, setMemo] = useState('');
+  const [metaExpanded, setMetaExpanded] = useState(true);
 
   // item_id -> 상차 수량 매핑
   const [qtyMap, setQtyMap] = useState<Record<string, number>>({});
@@ -109,6 +112,7 @@ export function ShipmentComposerModal({
     setActiveCategory('ALL');
     setSearchQuery('');
     setSelectedOnly(false);
+    setMetaExpanded(true);
 
     if (editingShipment) {
       setShipDate(editingShipment.ship_date);
@@ -433,163 +437,251 @@ export function ShipmentComposerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 lg:p-6 bg-slate-950/85 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3 lg:p-4 bg-black/55 backdrop-blur-[3px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shipment-composer-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[92vh] rounded-2xl bg-[#0F172A] border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
+        className="lx-card w-full max-w-[96vw] xl:max-w-7xl h-[93vh] flex flex-col overflow-hidden"
+        style={{
+          color: 'var(--ux-ink)',
+          boxShadow: '0 28px 70px -18px var(--ux-shadow-strong)',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 모달 상단 헤더 */}
-        <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/35 flex items-center justify-center text-blue-400">
+        {/* 모달 상단 헤더 (컴팩트) */}
+        <div
+          className="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0"
+          style={{
+            borderColor: 'var(--ux-line)',
+            background: 'var(--ux-surface-2)',
+          }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                background: 'var(--ux-accent-soft)',
+                color: 'var(--ux-accent)',
+                border: '1px solid color-mix(in srgb, var(--ux-accent) 28%, transparent)',
+              }}
+            >
               <Ship className="w-4 h-4" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="shipment-composer-title"
-                className="text-base lg:text-lg font-extrabold text-white"
+                className="text-sm sm:text-base font-extrabold truncate"
+                style={{ color: 'var(--ux-ink)' }}
               >
                 {editingShipment
                   ? '컨테이너 상차 명세 수정 (Edit Container Shipment)'
                   : '+ 신규 컨테이너 출고 등록 (New Container Shipment)'}
               </h2>
-              <p className="text-[11px] text-slate-400">
-                출고준비(Preparing)는 창고 재고를 유지하며, 출고완료(Outbound) 및 선적완료(Shipped)는 원장에서 1회 자동 차감합니다.
+              <p className="text-[11px] truncate" style={{ color: 'var(--ux-ink-3)' }}>
+                출고준비(Preparing)는 창고 재고를 유지하며, 출고완료(Outbound)·선적완료(Shipped)는 원장에서 1회 자동 차감합니다.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-            aria-label="모달 닫기 (Close Modal)"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMetaExpanded((v) => !v)}
+              className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+              title="상단 컨테이너 기본정보 접기/펼치기"
+            >
+              {metaExpanded ? (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">기본정보 접기</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">기본정보 펼치기</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="lx-btn-ghost p-1.5 rounded-lg cursor-pointer"
+              aria-label="모달 닫기 (Close Modal)"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSave} className="flex-1 min-h-0 flex flex-col">
-          {/* 스크롤 가능 본문 */}
-          <div className="flex-1 overflow-y-auto p-4 lg:p-5 space-y-4">
+          {/* 본문 전체를 Flex Column으로 배치하여 하단 품목 테이블이 남은 높이를 100% 점유 */}
+          <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden">
             {formError && (
-              <div className="px-4 py-2.5 rounded-xl bg-rose-950/70 border border-rose-500/50 text-xs font-bold text-rose-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              <div
+                className="px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 shrink-0"
+                style={{
+                  background: 'var(--ux-danger-soft)',
+                  borderColor: 'color-mix(in srgb, var(--ux-danger) 40%, transparent)',
+                  color: 'var(--ux-danger)',
+                }}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
 
-            {/* 컨테이너 메타 정보 폼 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                  출고일자 (Ship Date) *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={shipDate}
-                  onChange={(e) => setShipDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums focus:outline-none focus:border-blue-400"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                  컨테이너 별칭 (Shipment Title) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="예: 26.12.02 컨테이너 #4 (필리핀)"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                  초기 상태 (Shipment Status) *
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as ShipmentStatus)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-blue-400"
-                >
-                  <option value="PREPARING">
-                    출고준비 (Preparing - 재고유지)
-                  </option>
-                  <option value="OUTBOUND">
-                    당일 출고완료 (Outbound - 재고차감)
-                  </option>
-                  <option value="SHIPPED">
-                    선적완료 (Shipped - 출항확정)
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                  컨테이너 번호 (Container No.)
-                </label>
-                <input
-                  type="text"
-                  value={containerNo}
-                  onChange={(e) => setContainerNo(e.target.value)}
-                  placeholder="예: MSCU-849210-4"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                  해외 바이어명 (Buyer Name)
-                </label>
-                <input
-                  type="text"
-                  value={buyerName}
-                  onChange={(e) => setBuyerName(e.target.value)}
-                  placeholder="예: Manila Metro Apparel"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                  선적 비고 / 패킹 메모 (Packing Memo)
-                </label>
-                <input
-                  type="text"
-                  value={memo}
-                  onChange={(e) => setMemo(e.target.value)}
-                  placeholder="예: 40ft HQ 씰 번호 확인 완료, 상단 보루 완충 적재..."
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
-                />
-              </div>
-            </div>
-
-            {/* 현재고 초과 경고 배너 (1건이라도 초과 시 상단에 즉시 점등) */}
-            {liveTotals.exceededItemCount > 0 && (
-              <div className="rounded-xl bg-rose-950/75 border-2 border-rose-500/70 px-4 py-3 text-xs text-rose-100 flex items-center gap-2.5 animate-pulse">
-                <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+            {/* 컨테이너 메타 정보 폼 (컴팩트 6컬럼 · 접기 가능) */}
+            {metaExpanded ? (
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-2 shrink-0">
                 <div>
-                  <span className="font-black text-rose-200">
+                  <label
+                    className="block text-[10.5px] font-bold mb-1"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                  >
+                    출고일자 (Ship Date) *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={shipDate}
+                    onChange={(e) => setShipDate(e.target.value)}
+                    className="lx-input w-full h-8 px-2.5 text-xs font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="col-span-2 md:col-span-3">
+                  <label
+                    className="block text-[10.5px] font-bold mb-1"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                  >
+                    컨테이너 별칭 (Shipment Title) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="예: 26.12.02 컨테이너 #4 (필리핀)"
+                    className="lx-input w-full h-8 px-2.5 text-xs font-bold"
+                  />
+                </div>
+
+                <div className="col-span-2">
+                  <label
+                    className="block text-[10.5px] font-bold mb-1"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                  >
+                    초기 상태 (Shipment Status) *
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as ShipmentStatus)}
+                    className="lx-input w-full h-8 px-2.5 text-xs font-bold"
+                  >
+                    <option value="PREPARING">
+                      출고준비 (Preparing - 재고유지)
+                    </option>
+                    <option value="OUTBOUND">
+                      당일 출고완료 (Outbound - 재고차감)
+                    </option>
+                    <option value="SHIPPED">
+                      선적완료 (Shipped - 출항확정)
+                    </option>
+                  </select>
+                </div>
+
+                <div className="col-span-1 md:col-span-2">
+                  <label
+                    className="block text-[10.5px] font-bold mb-1"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                  >
+                    컨테이너 번호 (Container No.)
+                  </label>
+                  <input
+                    type="text"
+                    value={containerNo}
+                    onChange={(e) => setContainerNo(e.target.value)}
+                    placeholder="예: MSCU-849210-4"
+                    className="lx-input w-full h-8 px-2.5 text-xs font-mono font-bold"
+                  />
+                </div>
+
+                <div className="col-span-1 md:col-span-2">
+                  <label
+                    className="block text-[10.5px] font-bold mb-1"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                  >
+                    해외 바이어명 (Buyer Name)
+                  </label>
+                  <input
+                    type="text"
+                    value={buyerName}
+                    onChange={(e) => setBuyerName(e.target.value)}
+                    placeholder="예: Manila Metro Apparel"
+                    className="lx-input w-full h-8 px-2.5 text-xs font-semibold"
+                  />
+                </div>
+
+                <div className="col-span-2 md:col-span-2">
+                  <label
+                    className="block text-[10.5px] font-bold mb-1"
+                    style={{ color: 'var(--ux-ink-2)' }}
+                  >
+                    선적 비고 / 패킹 메모 (Packing Memo)
+                  </label>
+                  <input
+                    type="text"
+                    value={memo}
+                    onChange={(e) => setMemo(e.target.value)}
+                    placeholder="예: 40ft HQ 씰 번호 확인 완료..."
+                    className="lx-input w-full h-8 px-2.5 text-xs"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div
+                className="lx-sub rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"
+                style={{ color: 'var(--ux-ink-2)' }}
+              >
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <span className="font-mono font-bold">{shipDate}</span>
+                  <span className="font-extrabold truncate" style={{ color: 'var(--ux-ink)' }}>
+                    {title || '(제목 미입력)'}
+                  </span>
+                  {containerNo && <span className="font-mono">{containerNo}</span>}
+                  {buyerName && <span>· {buyerName}</span>}
+                </div>
+                <span className="font-bold" style={{ color: 'var(--ux-accent)' }}>
+                  {SHIPMENT_STATUS_META[status].shortLabel}
+                </span>
+              </div>
+            )}
+
+            {/* 현재고 초과 경고 배너 */}
+            {liveTotals.exceededItemCount > 0 && (
+              <div
+                className="rounded-xl border-2 px-3.5 py-2 text-xs flex items-center gap-2 shrink-0"
+                style={{
+                  background: 'var(--ux-danger-soft)',
+                  borderColor: 'color-mix(in srgb, var(--ux-danger) 55%, transparent)',
+                  color: 'var(--ux-danger)',
+                }}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <div>
+                  <span className="font-black">
                     현재고 초과 경고! (Stock Overflow Warning):
                   </span>{' '}
-                  현재 창고 보유 수량보다 많이 입력된 품목이{' '}
-                  <b>{liveTotals.exceededItemCount}종</b> 있습니다. 빨간색 경고 배지가 표시된 행의 수량을 확인해 주세요.
+                  보유 수량보다 많이 입력된 품목이 <b>{liveTotals.exceededItemCount}종</b> 있습니다.
                 </div>
               </div>
             )}
 
-            {/* 상차 품목 선택 필터 바 */}
-            <div className="rounded-xl bg-slate-950/65 border border-slate-800 p-3 space-y-2.5">
+            {/* 상차 품목 선택 필터 바 (컴팩트) */}
+            <div className="lx-sub rounded-xl p-2.5 space-y-2 shrink-0">
               <LucianPillTabs
                 tabs={pillTabs}
                 activeId={activeCategory}
@@ -597,30 +689,34 @@ export function ShipmentComposerModal({
                 ariaLabel="상차 품목 카테고리 탭 (Packing List Category Tabs)"
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="relative flex-1 w-full sm:w-auto sm:min-w-[220px]">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="relative flex-1 w-full sm:w-auto sm:min-w-[240px]">
+                  <Search
+                    className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    style={{ color: 'var(--ux-ink-3)' }}
+                  />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="상차할 품목코드(LBJ), 품목명, 초성 검색 (Search Items to Load)..."
                     aria-label="상차할 품목 검색 (Search Items to Load)"
-                    className="w-full pl-9 pr-8 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
+                    className="lx-input w-full h-8 pl-8 pr-8 text-xs"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
                       aria-label="검색어 지우기 (Clear Search)"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      style={{ color: 'var(--ux-ink-3)' }}
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                   <LucianSpringSwitch
                     checked={inStockOnly}
                     onChange={setInStockOnly}
@@ -635,11 +731,20 @@ export function ShipmentComposerModal({
               </div>
             </div>
 
-            {/* 품목별 상차 수량 입력 테이블 */}
-            <div className="rounded-xl border border-slate-800 overflow-hidden">
-              <div className="max-h-[320px] overflow-y-auto overflow-x-auto">
+            {/* 핵심 영역: 품목별 상차 수량 입력 테이블 (남은 모달 높이를 100% 사용) */}
+            <div
+              className="flex-1 min-h-[260px] rounded-xl border flex flex-col overflow-hidden"
+              style={{
+                borderColor: 'var(--ux-line)',
+                background: 'var(--ux-surface)',
+              }}
+            >
+              <div className="flex-1 overflow-y-auto overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead className="sticky top-0 z-10 bg-slate-950 border-b border-slate-800 text-[11px] font-extrabold text-slate-300 uppercase">
+                  <thead
+                    className="sticky top-0 z-10 lx-table-head text-[11px] font-extrabold uppercase"
+                    style={{ background: 'var(--ux-surface-2)' }}
+                  >
                     <tr>
                       <th className="py-2.5 pl-3.5 pr-2 whitespace-nowrap">
                         카테고리 (Category)
@@ -647,7 +752,7 @@ export function ShipmentComposerModal({
                       <th className="py-2.5 px-2 whitespace-nowrap">
                         품목코드 (Code)
                       </th>
-                      <th className="py-2.5 px-2 min-w-[190px]">
+                      <th className="py-2.5 px-2 min-w-[200px]">
                         품목명 (Item Name)
                       </th>
                       <th className="py-2.5 px-2 text-right whitespace-nowrap">
@@ -659,13 +764,13 @@ export function ShipmentComposerModal({
                       <th className="py-2.5 px-3 text-center whitespace-nowrap">
                         상차 베일 수량 (Load Qty)
                       </th>
-                      <th className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap">
+                      <th className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
                         상차 금액 (Subtotal)
                       </th>
                     </tr>
                   </thead>
 
-                  <tbody className="divide-y divide-slate-800/75 text-xs">
+                  <tbody className="text-xs">
                     {filteredStocks.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-6 px-4">
@@ -701,56 +806,71 @@ export function ShipmentComposerModal({
                         return (
                           <tr
                             key={item.id}
-                            className={`transition-colors ${
+                            className="lx-table-row transition-colors"
+                            style={
                               isExceeding
-                                ? 'bg-rose-950/35 hover:bg-rose-950/45'
+                                ? { background: 'var(--ux-danger-soft)' }
                                 : loadQty > 0
-                                  ? 'bg-blue-950/25 hover:bg-blue-950/35'
-                                  : 'hover:bg-slate-800/50'
-                            }`}
+                                  ? { background: 'var(--ux-accent-soft)' }
+                                  : undefined
+                            }
                           >
-                            <td className="py-2 pl-3.5 pr-2 whitespace-nowrap">
+                            <td className="py-2.5 pl-3.5 pr-2 whitespace-nowrap">
                               <span
                                 className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
-                                  catMeta?.badgeClass ??
-                                  'bg-slate-800 text-slate-300 border-slate-700'
+                                  catMeta?.badgeClass ?? ''
                                 }`}
                               >
                                 {catMeta?.compactLabel ?? item.category_ko}
                               </span>
                             </td>
 
-                            <td className="py-2 px-2 whitespace-nowrap">
-                              <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono font-extrabold text-amber-300">
+                            <td className="py-2.5 px-2 whitespace-nowrap">
+                              <span
+                                className="px-2 py-0.5 rounded font-mono font-extrabold"
+                                style={{
+                                  background: 'var(--ux-warn-soft)',
+                                  color: 'var(--ux-warn)',
+                                  border: '1px solid color-mix(in srgb, var(--ux-warn) 28%, transparent)',
+                                }}
+                              >
                                 {item.code}
                               </span>
                             </td>
 
-                            <td className="py-2 px-2">
-                              <div className="font-bold text-slate-100">
+                            <td className="py-2.5 px-2">
+                              <div className="font-bold" style={{ color: 'var(--ux-ink)' }}>
                                 {formatItemBilingual(item)}
                               </div>
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
                                 {item.weight_kg} kg / Bale
                               </div>
                             </td>
 
-                            <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+                            <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
                               <span
-                                className={`font-extrabold ${
-                                  availableQty > 0
-                                    ? 'text-slate-200'
-                                    : 'text-slate-500'
-                                }`}
+                                className="font-extrabold"
+                                style={{
+                                  color:
+                                    availableQty > 0
+                                      ? 'var(--ux-ink)'
+                                      : 'var(--ux-ink-3)',
+                                }}
                               >
                                 {availableQty.toLocaleString('en-US')}
                               </span>
-                              <span className="ml-1 text-[11px] text-slate-500">
+                              <span
+                                className="ml-1 text-[11px]"
+                                style={{ color: 'var(--ux-ink-3)' }}
+                              >
                                 Bales
                               </span>
                             </td>
 
-                            <td className="py-2 px-2 text-right font-semibold text-slate-300 tabular-nums whitespace-nowrap">
+                            <td
+                              className="py-2.5 px-2 text-right font-semibold tabular-nums whitespace-nowrap"
+                              style={{ color: 'var(--ux-ink-2)' }}
+                            >
                               {formatCurrency(
                                 appliedPrice,
                                 currency,
@@ -759,7 +879,7 @@ export function ShipmentComposerModal({
                             </td>
 
                             {/* 상차 수량 입력 + 초과 즉시 경고 배지 */}
-                            <td className="py-2 px-3 whitespace-nowrap">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               <div className="flex flex-col items-center gap-1">
                                 <div className="inline-flex items-center gap-1">
                                   <button
@@ -771,7 +891,7 @@ export function ShipmentComposerModal({
                                       )
                                     }
                                     disabled={loadQty <= 0}
-                                    className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 border border-slate-700 flex items-center justify-center text-white cursor-pointer"
+                                    className="lx-btn-ghost w-7 h-7 rounded-lg disabled:opacity-35 flex items-center justify-center cursor-pointer"
                                     aria-label={`${item.code} 상차 수량 1 감소`}
                                   >
                                     <Minus className="w-3.5 h-3.5" />
@@ -790,13 +910,20 @@ export function ShipmentComposerModal({
                                       )
                                     }
                                     aria-label={`${item.code} 상차 수량 입력 (Load Bales)`}
-                                    className={`w-16 h-7 rounded-lg text-center text-xs font-black tabular-nums focus:outline-none border ${
+                                    className="lx-input w-16 h-7 text-center text-xs font-black tabular-nums"
+                                    style={
                                       isExceeding
-                                        ? 'bg-rose-950 border-rose-500 text-rose-200'
+                                        ? {
+                                            borderColor: 'var(--ux-danger)',
+                                            color: 'var(--ux-danger)',
+                                          }
                                         : loadQty > 0
-                                          ? 'bg-blue-950 border-blue-400 text-white'
-                                          : 'bg-slate-950 border-slate-700 text-slate-200'
-                                    }`}
+                                          ? {
+                                              borderColor: 'var(--ux-accent)',
+                                              color: 'var(--ux-accent)',
+                                            }
+                                          : undefined
+                                    }
                                   />
 
                                   <button
@@ -804,7 +931,7 @@ export function ShipmentComposerModal({
                                     onClick={() =>
                                       setItemQty(item.id, loadQty + 1)
                                     }
-                                    className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white cursor-pointer"
+                                    className="lx-btn-ghost w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer"
                                     aria-label={`${item.code} 상차 수량 1 증가`}
                                   >
                                     <Plus className="w-3.5 h-3.5" />
@@ -816,7 +943,7 @@ export function ShipmentComposerModal({
                                       onClick={() =>
                                         setItemQty(item.id, availableQty)
                                       }
-                                      className="px-1.5 h-7 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer"
+                                      className="lx-btn-ghost px-2 h-7 rounded-lg text-[10.5px] font-bold cursor-pointer"
                                       title="보유 전량 입력 (Fill Max Available)"
                                     >
                                       전량
@@ -825,22 +952,26 @@ export function ShipmentComposerModal({
                                 </div>
 
                                 {isExceeding && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600/90 text-white text-[10px] font-extrabold shadow-sm">
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-white text-[10px] font-extrabold"
+                                    style={{ background: 'var(--ux-danger)' }}
+                                  >
                                     <AlertTriangle className="w-3 h-3 shrink-0" />
-                                    현재고 초과! (Exceeds Current Stock: 보유{' '}
-                                    {availableQty}개)
+                                    현재고 초과! (보유 {availableQty}개)
                                   </span>
                                 )}
                               </div>
                             </td>
 
-                            <td className="py-2 pl-2 pr-3.5 text-right tabular-nums whitespace-nowrap">
+                            <td className="py-2.5 pl-2 pr-4 text-right tabular-nums whitespace-nowrap">
                               <span
-                                className={
-                                  loadQty > 0
-                                    ? 'font-extrabold text-emerald-300'
-                                    : 'text-slate-600'
-                                }
+                                className={loadQty > 0 ? 'font-extrabold' : ''}
+                                style={{
+                                  color:
+                                    loadQty > 0
+                                      ? 'var(--ux-mint)'
+                                      : 'var(--ux-ink-3)',
+                                }}
                               >
                                 {loadQty > 0
                                   ? formatCurrency(
@@ -862,10 +993,16 @@ export function ShipmentComposerModal({
           </div>
 
           {/* 하단 고정 실시간 집계 바 & 저장 버튼 */}
-          <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/90 space-y-2.5 shrink-0">
+          <div
+            className="px-4 sm:px-5 py-3 border-t space-y-2 shrink-0"
+            style={{
+              borderColor: 'var(--ux-line)',
+              background: 'var(--ux-surface-2)',
+            }}
+          >
             {/* 카테고리별 출고 베일 소계 배지 */}
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
-              <span className="text-slate-400 font-bold mr-1">
+              <span className="font-bold mr-1" style={{ color: 'var(--ux-ink-3)' }}>
                 카테고리별 상차 소계 (Category Subtotals):
               </span>
               {CATEGORIES.map((cat) => {
@@ -881,35 +1018,41 @@ export function ShipmentComposerModal({
                 );
               })}
               {liveTotals.totalBales === 0 && (
-                <span className="text-slate-500">
+                <span style={{ color: 'var(--ux-ink-3)' }}>
                   아직 선택된 품목이 없습니다 (0 Bales selected)
                 </span>
               )}
             </div>
 
             {/* 총 베일 · 총 중량 · 총 수출 금액 & 제출 버튼 */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
               <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
                 <div>
-                  <span className="text-slate-400">총 베일 (Total Bales): </span>
-                  <b className="text-base font-black text-white">
+                  <span style={{ color: 'var(--ux-ink-3)' }}>
+                    총 베일 (Total Bales):{' '}
+                  </span>
+                  <b className="text-base font-black" style={{ color: 'var(--ux-ink)' }}>
                     {liveTotals.totalBales.toLocaleString('en-US')} Bales
                   </b>
-                  <span className="text-slate-500 ml-1">
+                  <span className="ml-1" style={{ color: 'var(--ux-ink-3)' }}>
                     ({liveTotals.selectedItemCount}종)
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-slate-400">총 중량 (Total Weight): </span>
-                  <b className="text-sm font-extrabold text-sky-300">
+                  <span style={{ color: 'var(--ux-ink-3)' }}>
+                    총 중량 (Total Weight):{' '}
+                  </span>
+                  <b className="text-sm font-extrabold" style={{ color: 'var(--ux-accent)' }}>
                     {formatWeight(liveTotals.totalWeightKg)}
                   </b>
                 </div>
 
                 <div>
-                  <span className="text-slate-400">총 수출액 (Total Value): </span>
-                  <b className="text-base font-black text-emerald-300">
+                  <span style={{ color: 'var(--ux-ink-3)' }}>
+                    총 수출액 (Total Value):{' '}
+                  </span>
+                  <b className="text-base font-black" style={{ color: 'var(--ux-mint)' }}>
                     {formatCurrency(
                       liveTotals.totalValueUsd,
                       currency,
@@ -923,13 +1066,13 @@ export function ShipmentComposerModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                  className="lx-btn-ghost px-4 py-2 text-xs font-bold cursor-pointer"
                 >
                   취소 (Cancel)
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-extrabold text-white shadow-lg shadow-blue-950/60 cursor-pointer"
+                  className="lx-btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-extrabold cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>

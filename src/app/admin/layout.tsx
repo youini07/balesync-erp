@@ -12,13 +12,14 @@ import {
   Factory,
   Menu,
   RefreshCw,
-  RotateCcw,
+  Settings,
   Ship,
   Smartphone,
   Tags,
   X,
 } from 'lucide-react';
 import { LucianThemeToggle } from '@/components/lucian';
+import { AdminSettingsModal } from '@/components/admin/settings/AdminSettingsModal';
 import { useBaleSync } from '@/lib/store/balesync-store';
 import type { CurrencyCode } from '@/types/balesync';
 
@@ -60,16 +61,18 @@ export default function AdminLayout({
     setSelectedDate,
     currency,
     setCurrency,
+    exchangeRateKrw,
+    exchangeRateMeta,
+    refreshExchangeRate,
     selectedComputedStocks,
     getDailyClosing,
-    resetDemoData,
   } = useBaleSync();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [splitPreviewOpen, setSplitPreviewOpen] = useState(false);
   const [previewRoute, setPreviewRoute] = useState<string>('/field');
   const [iframeKey, setIframeKey] = useState(0);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -178,11 +181,39 @@ export default function AdminLayout({
     [setCurrency]
   );
 
-  const handleConfirmReset = useCallback(() => {
-    resetDemoData();
-    setResetConfirmOpen(false);
-    setIframeKey((prev) => prev + 1);
-  }, [resetDemoData]);
+  const formattedExchangeRate = useMemo(() => {
+    const rounded = Math.round(exchangeRateKrw);
+    return rounded.toLocaleString('en-US');
+  }, [exchangeRateKrw]);
+
+  const exchangeRateTooltip = useMemo(() => {
+    const rawTime =
+      exchangeRateMeta.updatedAt ?? state.organization.exchange_rate_updated_at;
+    if (!rawTime) {
+      return `기준 환율 1 USD = ₩${formattedExchangeRate} (클릭하여 실시간 환율 동기화)`;
+    }
+    const d = new Date(rawTime);
+    const timeStr = Number.isNaN(d.getTime())
+      ? rawTime
+      : d.toLocaleTimeString('ko-KR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+    const modeLabel =
+      exchangeRateMeta.source === 'fallback'
+        ? '기본 환율'
+        : `실시간 동기화 (${timeStr})`;
+    return `${modeLabel} · 1 USD = ₩${exchangeRateKrw.toLocaleString('en-US', {
+      maximumFractionDigits: 2,
+    })} · 클릭하여 즉시 새로고침`;
+  }, [
+    exchangeRateKrw,
+    exchangeRateMeta.source,
+    exchangeRateMeta.updatedAt,
+    formattedExchangeRate,
+    state.organization.exchange_rate_updated_at,
+  ]);
 
   return (
     <div
@@ -362,37 +393,16 @@ export default function AdminLayout({
             </span>
           </div>
 
-          {!resetConfirmOpen ? (
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(true)}
-              title="데모 데이터 초기화 (Reset Demo)"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-colors cursor-pointer hover:opacity-80"
-              style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink-2)' }}
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>초기화</span>
-            </button>
-          ) : (
-            <div className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleConfirmReset}
-                className="px-2 py-0.5 rounded-md text-white font-semibold cursor-pointer"
-                style={{ background: 'var(--ux-danger)' }}
-              >
-                확인
-              </button>
-              <button
-                type="button"
-                onClick={() => setResetConfirmOpen(false)}
-                className="px-2 py-0.5 rounded-md cursor-pointer"
-                style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink-2)' }}
-              >
-                취소
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="관리자 설정 · 재고 0 리셋 · 보안 비밀번호 (Admin Settings)"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors cursor-pointer hover:opacity-80 font-semibold"
+            style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink)' }}
+          >
+            <Settings className="w-3 h-3" />
+            <span>설정</span>
+          </button>
         </div>
       </aside>
 
@@ -476,6 +486,40 @@ export default function AdminLayout({
                 );
               })}
             </div>
+
+            {/* 실시간 현재 환율 배지 (원화/달러 스왑 옆) */}
+            <button
+              type="button"
+              onClick={() => void refreshExchangeRate(true)}
+              disabled={exchangeRateMeta.isRefreshing}
+              title={exchangeRateTooltip}
+              aria-label="실시간 현재 환율 새로고침 (Refresh Live Exchange Rate)"
+              className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[10px] text-[11px] font-semibold tabular-nums transition-colors cursor-pointer hover:opacity-90 disabled:opacity-60"
+              style={{
+                background: 'var(--ux-surface-2)',
+                border: '1px solid var(--ux-line)',
+                color: 'var(--ux-ink-2)',
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  background:
+                    exchangeRateMeta.source === 'fallback'
+                      ? 'var(--ux-warn)'
+                      : 'var(--ux-mint)',
+                }}
+              />
+              <span className="font-mono font-bold" style={{ color: 'var(--ux-ink)' }}>
+                $1 = ₩{formattedExchangeRate}
+              </span>
+              <RefreshCw
+                className={`w-3 h-3 shrink-0 ${
+                  exchangeRateMeta.isRefreshing ? 'animate-spin' : ''
+                }`}
+                style={{ color: 'var(--ux-ink-3)' }}
+              />
+            </button>
 
             {/* Lucian #447 낮밤 다크/라이트 테마 스위치 */}
             <LucianThemeToggle />
@@ -621,6 +665,11 @@ export default function AdminLayout({
           )}
         </div>
       </div>
+      <AdminSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onDemoResetDone={() => setIframeKey((prev) => prev + 1)}
+      />
     </div>
   );
 }

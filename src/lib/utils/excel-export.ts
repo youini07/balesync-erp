@@ -85,7 +85,7 @@ export async function exportDailyProductionExcel({
   computedStocks,
   currency = 'USD',
   exchangeRateKrw = DEFAULT_EXCHANGE_RATE_KRW,
-  orgName = 'BaleSync Export Factory',
+  orgName = '온누리엘디 무역 (Onnuri LD Trading)',
   includeZeroProductionItems = false,
 }: ExportDailyProductionExcelParams): Promise<void> {
   // 초기 번들 경량화(~105kB 절감)를 위해 실제 엑셀 다운로드 클릭 시점에만 동적 로드

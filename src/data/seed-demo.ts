@@ -111,9 +111,11 @@ export function createInitialDemoState(): BaleSyncStateSnapshot {
   // 1. 업체 마스터 (Organization)
   const organization: Organization = {
     id: DEFAULT_ORG_ID,
-    name: '글로벌 그린텍스 수출센터 (Global GreenTex Export)',
+    name: '온누리엘디 무역 (Onnuri LD Trading)',
     default_currency: 'USD',
     exchange_rate_krw: 1400,
+    exchange_rate_updated_at: null,
+    security_pin: '1234',
     created_at: '2026-01-01T00:00:00Z',
   };
 

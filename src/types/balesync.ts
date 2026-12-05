@@ -28,8 +28,12 @@ export interface Organization {
   id: string;
   name: string;
   default_currency: CurrencyCode;
-  /** USD ↔ KRW 환산 표시용 기준 환율 (기본 1,400 KRW/USD) */
+  /** USD ↔ KRW 환산 표시용 기준 환율 (실시간 환율 자동 동기화, 폴백 1,400 KRW/USD) */
   exchange_rate_krw: number;
+  /** 마지막 실시간 환율 동기화 시각 (ISO 문자열, 선택) */
+  exchange_rate_updated_at?: string | null;
+  /** 관리자 보안 비밀번호 (재고 전체 0 리셋·초기화 보호용, 기본값 '1234') */
+  security_pin?: string;
   created_at: string;
 }
 
