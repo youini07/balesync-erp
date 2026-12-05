@@ -7,8 +7,10 @@ import type {
   DailyCategoryMetric,
   DailyClosing,
   Employee,
+  FinanceEntry,
   LeaveRecord,
   Organization,
+  OtzzangPurchaseSnapshot,
   PairedDevice,
   RealtimeFeedEvent,
   Shipment,
@@ -662,6 +664,8 @@ export function createInitialDemoState(): BaleSyncStateSnapshot {
     attendanceRecords: createInitialSeedAttendance(),
     leaveRecords: createInitialSeedLeaves(),
     calendarMemos: createInitialSeedCalendarMemos(),
+    financeEntries: createInitialSeedFinanceEntries(),
+    otzzangSnapshots: createInitialSeedOtzzangSnapshots(),
   };
 }
 
@@ -1002,4 +1006,73 @@ export function createInitialSeedCalendarMemos(): CalendarStickyMemo[] {
       updatedAt: '2026-12-02T02:00:00Z',
     },
   ];
+}
+
+/** 온누리엘디 무역 초기 샘플 매출·고정비 수지전표 (실제 운용 시 자유롭게 수정·삭제 가능) */
+export function createInitialSeedFinanceEntries(): FinanceEntry[] {
+  return [
+    {
+      id: 'fin-seed-001',
+      org_id: DEFAULT_ORG_ID,
+      entry_date: '2026-12-01',
+      month_key: '2026-12',
+      kind: 'EXPENSE',
+      category: 'FACTORY_RENT',
+      title: '공장 · 창고 월 임대료 (샘플)',
+      amount_krw: 4500000,
+      is_recurring: true,
+      counterparty: '임대인',
+      memo: '매월 1일 고정비 (전월 복사 지원)',
+      created_at: '2026-12-01T00:10:00Z',
+      updated_at: '2026-12-01T00:10:00Z',
+    },
+    {
+      id: 'fin-seed-002',
+      org_id: DEFAULT_ORG_ID,
+      entry_date: '2026-12-01',
+      month_key: '2026-12',
+      kind: 'EXPENSE',
+      category: 'DORM_MEAL',
+      title: '외국인 직원 기숙사 월세 · 관리비 (샘플)',
+      amount_krw: 1200000,
+      is_recurring: true,
+      counterparty: '기숙사 관리',
+      created_at: '2026-12-01T00:15:00Z',
+      updated_at: '2026-12-01T00:15:00Z',
+    },
+    {
+      id: 'fin-seed-003',
+      org_id: DEFAULT_ORG_ID,
+      entry_date: '2026-12-02',
+      month_key: '2026-12',
+      kind: 'EXPENSE',
+      category: 'WASTE_DISPOSAL',
+      title: '선별 폐기물(쓰레기) 반출 처리비 (샘플)',
+      amount_krw: 680000,
+      is_recurring: false,
+      counterparty: '자원환경 처리업체',
+      created_at: '2026-12-02T03:00:00Z',
+      updated_at: '2026-12-02T03:00:00Z',
+    },
+    {
+      id: 'fin-seed-004',
+      org_id: DEFAULT_ORG_ID,
+      entry_date: '2026-12-02',
+      month_key: '2026-12',
+      kind: 'INCOME',
+      category: 'BYPRODUCT_SALES',
+      title: '고철 · 냄비 · 헌책 부산물 매각 (샘플)',
+      amount_krw: 1450000,
+      is_recurring: false,
+      counterparty: '고물상 정산',
+      memo: '옷장정리 수거 부산물 국내 매각분',
+      created_at: '2026-12-02T04:00:00Z',
+      updated_at: '2026-12-02T04:00:00Z',
+    },
+  ];
+}
+
+/** 실제 옷장정리 연동 전에는 허위 매입 데이터를 넣지 않고 빈 배열로 초기화합니다. */
+export function createInitialSeedOtzzangSnapshots(): OtzzangPurchaseSnapshot[] {
+  return [];
 }

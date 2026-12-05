@@ -22,6 +22,7 @@ import {
   Ship,
   Smartphone,
   Tags,
+  TrendingUp,
   UserCheck,
   Users,
   X,
@@ -59,6 +60,7 @@ interface NavGroupConfig {
 
 const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
   '/admin/calendar': { ko: '일정 캘린더', en: 'Schedule Calendar' },
+  '/admin/finance': { ko: '매출 · 손익 관리', en: 'Revenue & P&L' },
   '/admin/employees': { ko: '직원 · 비자 · 급여', en: 'Employees & Payroll' },
   '/admin/production': { ko: '일일 생산 관제', en: 'Daily Production' },
   '/admin/inventory': { ko: '현재고 및 자산 현황', en: 'Current Inventory' },
@@ -166,7 +168,7 @@ export default function AdminLayout({
     () => [
       {
         id: 'schedule-hr',
-        labelKo: '일정 · 인사',
+        labelKo: '일정 · 손익 · 인사',
         labelEn: 'Schedule & HR',
         items: [
           {
@@ -175,6 +177,12 @@ export default function AdminLayout({
             en: 'Schedule Calendar',
             icon: CalendarDays,
             countText: `${navStats.calendarMemoCount}`,
+          },
+          {
+            href: '/admin/finance',
+            ko: '매출 · 손익 관리',
+            en: 'Revenue & P&L',
+            icon: TrendingUp,
           },
           {
             href: '/admin/employees',

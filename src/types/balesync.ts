@@ -42,7 +42,9 @@ export type AuditActionType =
   | 'ATTENDANCE_SAVED'
   | 'LEAVE_REQUESTED'
   | 'LEAVE_REVIEWED'
-  | 'CALENDAR_MEMO';
+  | 'CALENDAR_MEMO'
+  | 'FINANCE_UPDATED'
+  | 'OTZZANG_SYNCED';
 
 export type VisaType =
   | 'NONE'
@@ -336,6 +338,111 @@ export interface ShipmentLineItem {
   applied_unit_price: number;
 }
 
+export type ShipmentPaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID';
+
+/** 컨테이너별 수출 부대비용 및 입금 환율/정산 상태 */
+export interface ShipmentFinanceCost {
+  /** 적용 입금 환율 (KRW/USD, 미입력 시 실시간 기준 환율 사용) */
+  applied_fx_krw?: number | null;
+  /** 해상운임 (Ocean Freight · KRW) */
+  ocean_freight_krw: number;
+  /** 통관 · 포워딩 수수료 (Customs & Forwarding · KRW) */
+  customs_fee_krw: number;
+  /** 내륙운송 · 쇼링 · 상차비 (Trucking & Loading · KRW) */
+  trucking_krw: number;
+  /** 마대 · 밴드 · 서류 · 기타 수출비 (Packing & Misc · KRW) */
+  other_cost_krw: number;
+  /** 바이어 입금 상태 */
+  payment_status: ShipmentPaymentStatus;
+  /** 실제 입금액 (USD 기준, 선택) */
+  paid_amount_usd?: number | null;
+  note?: string;
+  updated_at?: string;
+}
+
+export type FinanceEntryKind = 'INCOME' | 'EXPENSE';
+
+export type FinanceCategoryKey =
+  | 'DOMESTIC_SALES'
+  | 'BYPRODUCT_SALES'
+  | 'OTHER_INCOME'
+  | 'EXTERNAL_PURCHASE'
+  | 'EXPORT_LOGISTICS'
+  | 'EXTRA_PAYROLL'
+  | 'FACTORY_RENT'
+  | 'UTILITIES'
+  | 'WASTE_DISPOSAL'
+  | 'VEHICLE_FUEL'
+  | 'DORM_MEAL'
+  | 'MARKETING_TAX'
+  | 'OTHER_EXPENSE';
+
+/** 12. finance_entries (수동 수지전표: 내수매출 · 부산물 매각 · 고정비 · 운영비) */
+export interface FinanceEntry {
+  id: string;
+  org_id: string;
+  /** 거래일 YYYY-MM-DD */
+  entry_date: string;
+  /** 귀속 월 YYYY-MM */
+  month_key: string;
+  kind: FinanceEntryKind;
+  category: FinanceCategoryKey;
+  title: string;
+  /** 금액 (KRW 기준 정수) */
+  amount_krw: number;
+  /** 매월 반복되는 고정비 여부 (전월 복사 대상) */
+  is_recurring?: boolean;
+  counterparty?: string;
+  memo?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OtzzangCategoryTotal {
+  category: string;
+  category_label: string;
+  unit_type: 'KG' | 'UNIT';
+  quantity: number;
+  subtotal_krw: number;
+}
+
+export interface OtzzangDailyTotal {
+  date: string;
+  tx_count: number;
+  weight_kg: number;
+  payout_krw: number;
+}
+
+export interface OtzzangDriverTotal {
+  driver_id: string;
+  driver_name: string;
+  tx_count: number;
+  weight_kg: number;
+  payout_krw: number;
+}
+
+/** 13. otzzang_snapshots ('옷장정리' api.ot-zzang.com 월별 수거·매입 정산 동기화 원장) */
+export interface OtzzangPurchaseSnapshot {
+  id: string;
+  /** 동기화 대상 월 YYYY-MM */
+  month_key: string;
+  source: 'LIVE_API_LEDGER' | 'LIVE_API_DAILY' | 'EXCEL_IMPORT';
+  partner_id: string;
+  partner_name: string;
+  start_date: string;
+  end_date: string;
+  total_tx_count: number;
+  total_weight_kg: number;
+  total_unit_count: number;
+  total_payout_krw: number;
+  evidence_photo_count: number;
+  category_totals: OtzzangCategoryTotal[];
+  daily_totals: OtzzangDailyTotal[];
+  driver_totals?: OtzzangDriverTotal[];
+  synced_at: string;
+  note?: string;
+}
+
 /** 6. shipments (컨테이너 출고 및 선적 상태 관리) */
 export interface Shipment {
   id: string;
@@ -351,6 +458,8 @@ export interface Shipment {
   lines: ShipmentLineItem[];
   /** KITA 영문 PACKING LIST 출력용 무역 서류 메타 정보 (선택) */
   packing_meta?: PackingListMeta;
+  /** 컨테이너별 수출 부대비용 및 입금 환율/정산 메타 (선택) */
+  finance_cost?: ShipmentFinanceCost;
   created_at: string;
 }
 
@@ -417,6 +526,10 @@ export interface BaleSyncStateSnapshot {
   leaveRecords?: LeaveRecord[];
   /** 일정 캘린더 포스트잇 메모 ('옷장정리' Lucian 캘린더 이식) */
   calendarMemos?: CalendarStickyMemo[];
+  /** 매출·손익 수동 수지전표 (내수매출 · 고정비 · 운영비) */
+  financeEntries?: FinanceEntry[];
+  /** '옷장정리' 실시간/엑셀 연동 월별 수거매입 정산 스냅샷 */
+  otzzangSnapshots?: OtzzangPurchaseSnapshot[];
 }
 
 /** 품목별 실시간 계산 뷰 모델 */

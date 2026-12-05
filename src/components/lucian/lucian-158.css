@@ -1,0 +1,176 @@
+/* Lucian UX/UI Prompt #158 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#158 */
+/* 증감을 잇는 손익 다리 (Waterfall P&L Bridge) — 유동 폭 및 비용 포함/제외 전환 모션 보존 */
+.u158 {
+  width: 100%;
+  position: relative;
+  font-size: 13px;
+  line-height: 1.45;
+  background: transparent;
+}
+
+.u158 .inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.u158 button.cost {
+  border: 1px solid var(--ux-line-2);
+  background: var(--ux-surface-2);
+  color: var(--ux-ink-2);
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition:
+    background 0.2s var(--ux-ease),
+    border-color 0.2s var(--ux-ease),
+    color 0.2s var(--ux-ease),
+    transform 0.3s var(--ux-ease);
+}
+
+.u158 button.cost[aria-pressed='true'] {
+  background: var(--ux-accent-soft);
+  border-color: var(--ux-accent);
+  color: var(--ux-accent);
+}
+
+.u158 button.cost:active {
+  transform: scale(0.97);
+}
+
+.u158 .ledger-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.u158 .ledger {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 520px;
+  height: 204px;
+  gap: 12px;
+  padding-top: 26px;
+  border-bottom: 1px solid var(--ux-line-2);
+}
+
+.u158 .zero-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ux-line-2);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.u158 .step {
+  position: relative;
+  flex: 1;
+  min-width: 62px;
+  height: 148px;
+  transition: opacity 0.4s var(--ux-ease);
+}
+
+.u158 .step.is-muted {
+  opacity: 0.16;
+}
+
+.u158 .brick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--ux-mint);
+  bottom: calc(var(--start) * 1px);
+  height: calc(var(--size) * 1px);
+  border-radius: 4px;
+  z-index: 1;
+  transition:
+    height 0.6s var(--ux-ease),
+    bottom 0.6s var(--ux-ease),
+    opacity 0.4s var(--ux-ease),
+    filter 0.18s var(--ux-ease);
+}
+
+.u158 .step:hover .brick {
+  filter: brightness(1.07);
+}
+
+.u158 .step.negative .brick {
+  background: var(--ux-danger);
+}
+
+.u158 .step.total .brick {
+  background: var(--ux-accent);
+}
+
+.u158 .step.total.is-loss .brick {
+  background: var(--ux-danger);
+}
+
+.u158 .brick b {
+  display: block;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  position: absolute;
+  top: -19px;
+  left: -6px;
+  right: -6px;
+  color: var(--ux-ink);
+  white-space: nowrap;
+}
+
+.u158 .step small {
+  position: absolute;
+  bottom: -24px;
+  left: -4px;
+  right: -4px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u158 .step .connector {
+  position: absolute;
+  left: 0;
+  width: calc(100% + 12px);
+  height: 1px;
+  border-top: 1px dashed var(--ux-line-2);
+  z-index: 0;
+  pointer-events: none;
+  transition: bottom 0.6s var(--ux-ease), opacity 0.4s var(--ux-ease);
+}
+
+.u158 .status {
+  margin-top: 12px;
+  color: var(--ux-ink-2);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.u158 .status b {
+  color: var(--ux-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u158 .brick,
+  .u158 .step,
+  .u158 .step .connector,
+  .u158 button.cost {
+    transition: none !important;
+  }
+}

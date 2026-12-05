@@ -21,7 +21,9 @@ import {
   createInitialSeedAttendance,
   createInitialSeedCalendarMemos,
   createInitialSeedEmployees,
+  createInitialSeedFinanceEntries,
   createInitialSeedLeaves,
+  createInitialSeedOtzzangSnapshots,
   DEFAULT_ORG_ID,
   DEFAULT_WORK_DATE,
 } from '@/data/seed-demo';
@@ -47,12 +49,15 @@ import type {
   DailyCategoryMetric,
   DailyClosing,
   Employee,
+  FinanceEntry,
   LeaveRecord,
   LeaveType,
+  OtzzangPurchaseSnapshot,
   PackingListMeta,
   PairedDevice,
   RealtimeFeedEvent,
   Shipment,
+  ShipmentFinanceCost,
   ShipmentLineItem,
   ShipmentStatus,
   StockLedgerEntry,
@@ -385,6 +390,23 @@ export interface BaleSyncContextValue {
     >
   ) => CalendarStickyMemo | null;
   deleteCalendarMemo: (id: string) => void;
+
+  // 매출 · 손익 관리(/admin/finance) 및 '옷장정리' 수거매입 연동 액션
+  upsertFinanceEntry: (
+    entry: Omit<FinanceEntry, 'id' | 'org_id' | 'month_key' | 'created_at' | 'updated_at'> & {
+      id?: string;
+    }
+  ) => FinanceEntry;
+  deleteFinanceEntry: (entryId: string) => void;
+  copyRecurringExpensesFromPrevMonth: (targetMonth: string) => number;
+  updateShipmentFinanceCost: (
+    shipmentId: string,
+    cost: ShipmentFinanceCost
+  ) => Shipment | null;
+  saveOtzzangSnapshot: (
+    snapshot: Omit<OtzzangPurchaseSnapshot, 'id'>
+  ) => OtzzangPurchaseSnapshot;
+  deleteOtzzangSnapshot: (snapshotId: string) => void;
 }
 
 const BaleSyncContext = createContext<BaleSyncContextValue | null>(null);
@@ -614,6 +636,8 @@ function normalizeClientSnapshot(
   const needsAttendanceMigration = !Array.isArray(snapshot.attendanceRecords);
   const needsLeaveMigration = !Array.isArray(snapshot.leaveRecords);
   const needsCalendarMigration = !Array.isArray(snapshot.calendarMemos);
+  const needsFinanceMigration = !Array.isArray(snapshot.financeEntries);
+  const needsOtzzangMigration = !Array.isArray(snapshot.otzzangSnapshots);
 
   if (
     nextName === snapshot.organization.name &&
@@ -626,7 +650,9 @@ function normalizeClientSnapshot(
     !needsEmployeesMigration &&
     !needsAttendanceMigration &&
     !needsLeaveMigration &&
-    !needsCalendarMigration
+    !needsCalendarMigration &&
+    !needsFinanceMigration &&
+    !needsOtzzangMigration
   ) {
     return snapshot;
   }
@@ -661,6 +687,12 @@ function normalizeClientSnapshot(
     calendarMemos: needsCalendarMigration
       ? createInitialSeedCalendarMemos()
       : snapshot.calendarMemos,
+    financeEntries: needsFinanceMigration
+      ? createInitialSeedFinanceEntries()
+      : snapshot.financeEntries,
+    otzzangSnapshots: needsOtzzangMigration
+      ? createInitialSeedOtzzangSnapshots()
+      : snapshot.otzzangSnapshots,
   };
 }
 
@@ -3772,6 +3804,307 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
     [commitMutation]
   );
 
+  // -------------------------------------------------------------------------
+  // 매출 · 손익 관리(/admin/finance) 및 '옷장정리' 수거매입 연동 액션
+  // -------------------------------------------------------------------------
+
+  const upsertFinanceEntry = useCallback(
+    (
+      payload: Omit<
+        FinanceEntry,
+        'id' | 'org_id' | 'month_key' | 'created_at' | 'updated_at'
+      > & { id?: string }
+    ): FinanceEntry => {
+      return commitMutation<FinanceEntry>((base) => {
+        const list = base.financeEntries ?? [];
+        const nowIso = new Date().toISOString();
+        const entryDate = payload.entry_date || selectedDate;
+        const monthKey = entryDate.slice(0, 7);
+        const amountKrw = Math.max(0, Math.round(Number(payload.amount_krw) || 0));
+        const existing = payload.id
+          ? list.find((e) => e.id === payload.id)
+          : undefined;
+
+        const saved: FinanceEntry = existing
+          ? {
+              ...existing,
+              ...payload,
+              id: existing.id,
+              org_id: existing.org_id,
+              entry_date: entryDate,
+              month_key: monthKey,
+              amount_krw: amountKrw,
+              title: payload.title.trim() || existing.title,
+              created_at: existing.created_at,
+              updated_at: nowIso,
+            }
+          : {
+              ...payload,
+              id: generateEntityId('fin'),
+              org_id: base.organization.id || DEFAULT_ORG_ID,
+              entry_date: entryDate,
+              month_key: monthKey,
+              amount_krw: amountKrw,
+              title: payload.title.trim() || '수지 전표',
+              created_at: nowIso,
+              updated_at: nowIso,
+            };
+
+        const nextList = existing
+          ? list.map((e) => (e.id === existing.id ? saved : e))
+          : [saved, ...list];
+
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: entryDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'FINANCE_UPDATED',
+          summary: `[${saved.kind === 'INCOME' ? '수입' : '지출'} ${
+            existing ? '수정' : '등록'
+          }] ${saved.title} · ₩${saved.amount_krw.toLocaleString('en-US')}`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            financeEntries: nextList,
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: saved,
+        };
+      });
+    },
+    [commitMutation, getAdminActor, selectedDate]
+  );
+
+  const deleteFinanceEntry = useCallback(
+    (entryId: string) => {
+      commitMutation((base) => {
+        const list = base.financeEntries ?? [];
+        const target = list.find((e) => e.id === entryId);
+        if (!target) return { result: undefined };
+        const nowIso = new Date().toISOString();
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: target.entry_date,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'FINANCE_UPDATED',
+          summary: `[전표 삭제] ${target.title} · ₩${target.amount_krw.toLocaleString('en-US')}`,
+        };
+        return {
+          nextState: {
+            ...base,
+            financeEntries: list.filter((e) => e.id !== entryId),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: undefined,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const copyRecurringExpensesFromPrevMonth = useCallback(
+    (targetMonth: string): number => {
+      return commitMutation<number>((base) => {
+        const m = /^(\d{4})-(\d{2})$/.exec(targetMonth);
+        if (!m) return { result: 0 };
+        const prevDate = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 2, 1));
+        const prevMonth = `${prevDate.getUTCFullYear()}-${String(
+          prevDate.getUTCMonth() + 1
+        ).padStart(2, '0')}`;
+
+        const list = base.financeEntries ?? [];
+        const prevRecurring = list.filter(
+          (e) =>
+            (e.month_key || e.entry_date.slice(0, 7)) === prevMonth &&
+            e.is_recurring
+        );
+        if (prevRecurring.length === 0) return { result: 0 };
+
+        const existingKeys = new Set(
+          list
+            .filter((e) => (e.month_key || e.entry_date.slice(0, 7)) === targetMonth)
+            .map((e) => `${e.kind}:${e.category}:${e.title}`)
+        );
+
+        const nowIso = new Date().toISOString();
+        const created: FinanceEntry[] = [];
+        for (const src of prevRecurring) {
+          const dupKey = `${src.kind}:${src.category}:${src.title}`;
+          if (existingKeys.has(dupKey)) continue;
+          const dayPart = src.entry_date.slice(8, 10) || '01';
+          const lastDay = new Date(
+            Date.UTC(Number(m[1]), Number(m[2]), 0)
+          ).getUTCDate();
+          const clampedDay = String(
+            Math.min(lastDay, Math.max(1, Number(dayPart) || 1))
+          ).padStart(2, '0');
+          created.push({
+            ...src,
+            id: generateEntityId('fin'),
+            entry_date: `${targetMonth}-${clampedDay}`,
+            month_key: targetMonth,
+            created_at: nowIso,
+            updated_at: nowIso,
+          });
+        }
+
+        if (created.length === 0) return { result: 0 };
+
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: `${targetMonth}-01`,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'FINANCE_UPDATED',
+          summary: `[고정비 복사] ${prevMonth} → ${targetMonth} 반복 전표 ${created.length}건 이월`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            financeEntries: [...created, ...list],
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: created.length,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const updateShipmentFinanceCost = useCallback(
+    (shipmentId: string, cost: ShipmentFinanceCost): Shipment | null => {
+      return commitMutation<Shipment | null>((base) => {
+        const target = base.shipments.find((s) => s.id === shipmentId);
+        if (!target) return { result: null };
+        const nowIso = new Date().toISOString();
+        const cleanCost: ShipmentFinanceCost = {
+          applied_fx_krw:
+            cost.applied_fx_krw && cost.applied_fx_krw > 0
+              ? Number(cost.applied_fx_krw)
+              : null,
+          ocean_freight_krw: Math.max(0, Math.round(cost.ocean_freight_krw || 0)),
+          customs_fee_krw: Math.max(0, Math.round(cost.customs_fee_krw || 0)),
+          trucking_krw: Math.max(0, Math.round(cost.trucking_krw || 0)),
+          other_cost_krw: Math.max(0, Math.round(cost.other_cost_krw || 0)),
+          payment_status: cost.payment_status || 'UNPAID',
+          paid_amount_usd:
+            cost.paid_amount_usd != null && cost.paid_amount_usd >= 0
+              ? Number(cost.paid_amount_usd)
+              : null,
+          note: cost.note?.trim() || undefined,
+          updated_at: nowIso,
+        };
+        const updated: Shipment = { ...target, finance_cost: cleanCost };
+        const totalCost =
+          cleanCost.ocean_freight_krw +
+          cleanCost.customs_fee_krw +
+          cleanCost.trucking_krw +
+          cleanCost.other_cost_krw;
+
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: target.ship_date,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'FINANCE_UPDATED',
+          summary: `[수출비용 저장] ${target.title} · 총비용 ₩${totalCost.toLocaleString(
+            'en-US'
+          )} (${cleanCost.payment_status})`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            shipments: base.shipments.map((s) =>
+              s.id === shipmentId ? updated : s
+            ),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: updated,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const saveOtzzangSnapshot = useCallback(
+    (payload: Omit<OtzzangPurchaseSnapshot, 'id'>): OtzzangPurchaseSnapshot => {
+      return commitMutation<OtzzangPurchaseSnapshot>((base) => {
+        const list = base.otzzangSnapshots ?? [];
+        const nowIso = new Date().toISOString();
+        // 같은 월 + 같은 지점(partner_id)이면 중복 누적 방지 위해 최신 스냅샷으로 덮어씀
+        const existing = list.find(
+          (s) =>
+            s.month_key === payload.month_key &&
+            s.partner_id === payload.partner_id
+        );
+        const saved: OtzzangPurchaseSnapshot = {
+          ...payload,
+          id: existing?.id ?? generateEntityId('otz'),
+          synced_at: payload.synced_at || nowIso,
+        };
+        const nextList = existing
+          ? list.map((s) => (s.id === existing.id ? saved : s))
+          : [saved, ...list];
+
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'OTZZANG_SYNCED',
+          summary: `[옷장정리 연동] ${saved.month_key} ${saved.partner_name} · ${
+            saved.total_tx_count
+          }건 / ${saved.total_weight_kg.toLocaleString(
+            'en-US'
+          )}kg / ₩${saved.total_payout_krw.toLocaleString('en-US')}`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            otzzangSnapshots: nextList,
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: saved,
+        };
+      });
+    },
+    [commitMutation, getAdminActor, selectedDate]
+  );
+
+  const deleteOtzzangSnapshot = useCallback(
+    (snapshotId: string) => {
+      commitMutation((base) => {
+        const list = base.otzzangSnapshots ?? [];
+        if (!list.some((s) => s.id === snapshotId)) return { result: undefined };
+        return {
+          nextState: {
+            ...base,
+            otzzangSnapshots: list.filter((s) => s.id !== snapshotId),
+          },
+          result: undefined,
+        };
+      });
+    },
+    [commitMutation]
+  );
+
   const selectedComputedStocks = useMemo(
     () => getComputedStocks(selectedDate),
     [getComputedStocks, selectedDate]
@@ -3843,6 +4176,12 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       createCalendarMemo,
       updateCalendarMemo,
       deleteCalendarMemo,
+      upsertFinanceEntry,
+      deleteFinanceEntry,
+      copyRecurringExpensesFromPrevMonth,
+      updateShipmentFinanceCost,
+      saveOtzzangSnapshot,
+      deleteOtzzangSnapshot,
     }),
     [
       state,
@@ -3906,6 +4245,12 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       createCalendarMemo,
       updateCalendarMemo,
       deleteCalendarMemo,
+      upsertFinanceEntry,
+      deleteFinanceEntry,
+      copyRecurringExpensesFromPrevMonth,
+      updateShipmentFinanceCost,
+      saveOtzzangSnapshot,
+      deleteOtzzangSnapshot,
     ]
   );
 

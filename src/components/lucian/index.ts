@@ -82,6 +82,11 @@ export {
   type LucianPayTypePickerProps,
 } from './LucianPayTypePicker';
 
+export {
+  LucianProfitWaterfall,
+  type LucianProfitWaterfallProps,
+} from './LucianProfitWaterfall';
+
 export interface LucianPortedElementMeta {
   id: string;
   titleKo: string;
@@ -229,5 +234,14 @@ export const LUCIAN_PORTED_ELEMENTS: readonly LucianPortedElementMeta[] = [
     adaptationSummary:
       '온누리엘디 무역 PC 관제 사이드바에 스프링 슬라이딩 선택 배경 및 데스크톱 레일 접기 모션 적용',
     url: 'https://lucianlabs.dev/uxui-prompt/#417',
+  },
+  {
+    id: '158',
+    titleKo: '증감을 잇는 손익 다리',
+    component: 'LucianProfitWaterfall',
+    usedIn: ['/admin/finance'],
+    adaptationSummary:
+      '수출·기타 매출에서 옷장정리 수거매입비·수출비용·직원급여·운영비가 차감되어 월 순이익에 이르는 7단계 유동 폭포 차트 및 비용 포함/제외 토글 적용',
+    url: 'https://lucianlabs.dev/uxui-prompt/#158',
   },
 ] as const;

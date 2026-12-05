@@ -5,7 +5,9 @@ import {
   createInitialSeedAttendance,
   createInitialSeedCalendarMemos,
   createInitialSeedEmployees,
+  createInitialSeedFinanceEntries,
   createInitialSeedLeaves,
+  createInitialSeedOtzzangSnapshots,
 } from '@/data/seed-demo';
 import type { BaleSyncStateSnapshot } from '@/types/balesync';
 
@@ -86,6 +88,8 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
   const needsAttendanceMigration = !Array.isArray(snapshot.attendanceRecords);
   const needsLeaveMigration = !Array.isArray(snapshot.leaveRecords);
   const needsCalendarMigration = !Array.isArray(snapshot.calendarMemos);
+  const needsFinanceMigration = !Array.isArray(snapshot.financeEntries);
+  const needsOtzzangMigration = !Array.isArray(snapshot.otzzangSnapshots);
 
   if (
     nextName === snapshot.organization.name &&
@@ -98,7 +102,9 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
     !needsEmployeesMigration &&
     !needsAttendanceMigration &&
     !needsLeaveMigration &&
-    !needsCalendarMigration
+    !needsCalendarMigration &&
+    !needsFinanceMigration &&
+    !needsOtzzangMigration
   ) {
     return snapshot;
   }
@@ -133,6 +139,12 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
     calendarMemos: needsCalendarMigration
       ? createInitialSeedCalendarMemos()
       : snapshot.calendarMemos,
+    financeEntries: needsFinanceMigration
+      ? createInitialSeedFinanceEntries()
+      : snapshot.financeEntries,
+    otzzangSnapshots: needsOtzzangMigration
+      ? createInitialSeedOtzzangSnapshots()
+      : snapshot.otzzangSnapshots,
   };
 }
 

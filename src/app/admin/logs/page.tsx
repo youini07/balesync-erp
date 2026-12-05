@@ -128,6 +128,18 @@ const ACTION_META: Record<
     color: 'var(--ux-ink-2)',
     bg: 'var(--ux-surface-2)',
   },
+  FINANCE_UPDATED: {
+    label: '매출·비용 정산',
+    group: 'OTHER',
+    color: 'var(--ux-accent)',
+    bg: 'var(--ux-accent-soft)',
+  },
+  OTZZANG_SYNCED: {
+    label: '옷장정리 연동',
+    group: 'OTHER',
+    color: 'var(--ux-mint)',
+    bg: 'var(--ux-mint-soft)',
+  },
 };
 
 function formatSecondTimestamp(iso: string): string {
