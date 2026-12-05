@@ -11,17 +11,20 @@ import {
   writeStoredDeviceToken,
 } from '@/components/field/field-auth';
 import { LucianPinKeypad, type LucianPinVerifyResult } from '@/components/lucian';
-import { getCategoryLabel } from '@/constants/categories';
+import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
+import { CATEGORIES, getCategoryLabel } from '@/constants/categories';
 import { useBaleSync } from '@/lib/store/balesync-store';
+import { MobileLangSwitch, useMobileLang } from '@/lib/utils/mobile-i18n';
 
 /**
- * 현장 기기 페어링 화면 (/field/pair)
- * - QR 스캔(`?pin=XXXXXX`) 진입 시 `isServerSynced` 완료 직후 자동 검증하여
- *   신규 스마트폰에서도 PC가 방금 발급한 PIN이 100% 정상 페어링됩니다.
+ * 온누리LD무역 — 현장 기기 페어링 화면 (/field/pair)
+ * - 한국어 ↔ 영어(KO / EN) 즉시 전환 지원
+ * - 공식 골드 LD 아이콘 기반 독립 PWA 웹앱 설치 버튼 탑재
  */
 function FieldPairContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { lang, setLang, isEn, t } = useMobileLang();
   const {
     state,
     isHydrated,
@@ -81,10 +84,12 @@ function FieldPairContent() {
       }
       return {
         ok: false,
-        error: res.error || 'PIN 번호가 일치하지 않거나 만료되었습니다.',
+        error: isEn
+          ? 'Invalid or expired PIN. Ask the office for a new 6-digit PIN.'
+          : res.error || 'PIN 번호가 일치하지 않거나 만료되었습니다.',
       };
     },
-    [pairDeviceByPin, router]
+    [isEn, pairDeviceByPin, router]
   );
 
   // QR URL 접속 시 서버 최신 PIN 목록 동기화(isServerSynced) 완료 후 자동 검증
@@ -97,7 +102,11 @@ function FieldPairContent() {
       if (digits.length === 6) {
         setQuickPinTrigger((prev) => ({ pin: digits, nonce: prev.nonce + 1 }));
       } else {
-        setUrlError('QR 링크의 PIN 형식이 올바르지 않습니다.');
+        setUrlError(
+          isEn
+            ? 'Invalid PIN format in QR link.'
+            : 'QR 링크의 PIN 형식이 올바르지 않습니다.'
+        );
       }
       return;
     }
@@ -107,41 +116,60 @@ function FieldPairContent() {
       const matched = state.devices.find((d) => d.device_token === urlTokenParam);
       if (!matched || !matched.is_active) {
         clearStoredDeviceToken();
-        setUrlError('연결이 해제된 기기입니다. 새 PIN을 입력해 주세요.');
+        setUrlError(
+          isEn
+            ? 'This device was disconnected. Please enter a new PIN.'
+            : '연결이 해제된 기기입니다. 새 PIN을 입력해 주세요.'
+        );
         return;
       }
       writeStoredDeviceToken(matched.device_token);
       heartbeatDevice(matched.device_token);
       router.replace('/field/work');
     }
-  }, [heartbeatDevice, isServerSynced, router, state.devices, urlPinParam, urlTokenParam]);
+  }, [heartbeatDevice, isEn, isServerSynced, router, state.devices, urlPinParam, urlTokenParam]);
 
   const waitingForQrSync = Boolean((urlPinParam || urlTokenParam) && !isServerSynced);
+
+  const getShortCatLabel = (cat: string) => {
+    if (cat === 'ALL') return isEn ? 'All' : '전체';
+    if (isEn) {
+      const found = CATEGORIES.find((c) => c.ko === cat);
+      return found ? found.en.split('&')[0].trim() : cat;
+    }
+    return getCategoryLabel(cat as Parameters<typeof getCategoryLabel>[0], true).split(' ')[0];
+  };
 
   return (
     <div
       className="min-h-dvh flex flex-col justify-between px-4 py-5 max-w-md mx-auto"
       style={{ background: 'var(--ux-page)', color: 'var(--ux-ink)' }}
     >
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <OnnuriBrandMark size="md" />
-          <div>
-            <div className="text-sm font-extrabold tracking-tight leading-none">
-              온누리엘디 무역
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold tracking-tight leading-none truncate">
+              {t('온누리LD무역', 'Onnuri LD')}
             </div>
             <div
-              className="text-[10.5px] mt-1 leading-none"
+              className="text-[10.5px] mt-1 leading-none truncate"
               style={{ color: 'var(--ux-ink-3)' }}
             >
-              현장 기기 연결 (Onnuri LD Field)
+              {t('현장 기기 연결 (Field Pairing)', 'Field Device Pairing')}
             </div>
           </div>
         </div>
 
-        <Link href="/admin/devices" className="lx-btn-ghost text-xs px-3 py-1.5">
-          사무실 관리
-        </Link>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <PwaInstallButton
+            appNameKo="온누리LD 현장"
+            appNameEn="Onnuri LD Field"
+            lang={lang}
+            compact
+          />
+          <MobileLangSwitch lang={lang} onChange={setLang} />
+        </div>
       </header>
 
       <main className="my-auto py-6 space-y-4">
@@ -151,7 +179,12 @@ function FieldPairContent() {
             style={{ background: 'var(--ux-danger-soft)', color: 'var(--ux-danger)' }}
           >
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>관리자에 의해 연결이 해제되었습니다. 새 PIN을 입력해 주세요.</span>
+            <span>
+              {t(
+                '관리자에 의해 연결이 해제되었습니다. 새 PIN을 입력해 주세요.',
+                'Disconnected by admin. Please enter a new 6-digit PIN.'
+              )}
+            </span>
           </div>
         )}
 
@@ -172,16 +205,25 @@ function FieldPairContent() {
           >
             <div className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span className="truncate">{existingDevice.device_name} 이어서 작업</span>
+              <span className="truncate">
+                {isEn
+                  ? `Resume: ${existingDevice.device_name}`
+                  : `${existingDevice.device_name} 이어서 작업`}
+              </span>
             </div>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </Link>
         )}
 
         <div className="text-center space-y-1">
-          <h1 className="text-lg font-extrabold tracking-tight">6자리 PIN 번호 입력</h1>
+          <h1 className="text-lg font-extrabold tracking-tight">
+            {t('6자리 PIN 번호 입력', 'Enter 6-Digit PIN')}
+          </h1>
           <p className="text-xs" style={{ color: 'var(--ux-ink-2)' }}>
-            PC 기기 관리 화면의 PIN을 입력하세요 (Enter 6-digit PIN)
+            {t(
+              '사무실 PC 기기 관리 화면의 PIN을 입력하세요',
+              'Enter the pairing PIN shown on the office PC screen'
+            )}
           </p>
         </div>
 
@@ -190,7 +232,10 @@ function FieldPairContent() {
             className="lx-card h-80 flex items-center justify-center text-xs"
             style={{ color: 'var(--ux-ink-2)' }}
           >
-            PC 서버와 페어링 정보 동기화 중...
+            {t(
+              '서버와 페어링 정보 동기화 중...',
+              'Syncing pairing info with server...'
+            )}
           </div>
         ) : (
           <div className="flex justify-center">
@@ -198,6 +243,7 @@ function FieldPairContent() {
               key={quickPinTrigger.nonce}
               initialPin={quickPinTrigger.pin || undefined}
               shuffle={false}
+              lang={lang}
               onComplete={handlePinComplete}
             />
           </div>
@@ -205,14 +251,14 @@ function FieldPairContent() {
       </main>
 
       <footer
-        className="pt-3 border-t space-y-2"
+        className="pt-3 border-t space-y-2.5"
         style={{ borderColor: 'var(--ux-line)' }}
       >
         <div
           className="text-[11px] text-center font-medium"
           style={{ color: 'var(--ux-ink-3)' }}
         >
-          빠른 연결 (Quick Pair)
+          {t('빠른 연결 (Quick Pair)', 'Quick Pair')}
         </div>
         <div className="flex flex-wrap justify-center gap-1.5">
           {activeDevices.slice(0, 4).map((dev) => (
@@ -228,14 +274,30 @@ function FieldPairContent() {
               }}
               className="lx-btn-ghost px-2.5 py-1.5 text-[11px] cursor-pointer"
             >
-              <span className="font-mono font-bold" style={{ color: 'var(--ux-accent)' }}>
+              <span
+                className="font-mono font-bold"
+                style={{ color: 'var(--ux-accent)' }}
+              >
                 {dev.pairing_pin}
               </span>{' '}
               <span style={{ color: 'var(--ux-ink-2)' }}>
-                {getCategoryLabel(dev.assigned_category, true).split(' ')[0]}
+                {getShortCatLabel(dev.assigned_category)}
               </span>
             </button>
           ))}
+        </div>
+
+        <div
+          className="flex items-center justify-center gap-4 pt-1 text-[11px]"
+          style={{ color: 'var(--ux-ink-3)' }}
+        >
+          <Link href="/staff" className="hover:underline font-medium">
+            {t('직원 전용 앱 (/staff)', 'Staff Portal (/staff)')}
+          </Link>
+          <span>·</span>
+          <Link href="/admin/devices" className="hover:underline font-medium">
+            {t('사무실 PC 관리', 'Office Admin')}
+          </Link>
         </div>
       </footer>
     </div>
@@ -250,7 +312,7 @@ export default function FieldPairPage() {
           className="min-h-dvh flex items-center justify-center text-xs"
           style={{ background: 'var(--ux-page)', color: 'var(--ux-ink-3)' }}
         >
-          로딩 중 (Loading)...
+          Loading...
         </div>
       }
     >

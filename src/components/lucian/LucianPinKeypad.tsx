@@ -21,6 +21,8 @@ export interface LucianPinKeypadProps {
   initialPin?: string;
   /** 상단 안내 문구 */
   title?: string;
+  /** 표시 언어 ('ko' | 'en') */
+  lang?: 'ko' | 'en';
   /** 추가 클래스 */
   className?: string;
 }
@@ -49,9 +51,13 @@ export function LucianPinKeypad({
   onComplete,
   shuffle = false,
   initialPin,
-  title = '페어링 PIN 6자리 입력 (Enter 6-Digit PIN)',
+  title,
+  lang = 'ko',
   className = '',
 }: LucianPinKeypadProps) {
+  const isEn = lang === 'en';
+  const resolvedTitle =
+    title ?? (isEn ? 'Enter 6-Digit Pairing PIN' : '페어링 PIN 6자리 입력 (Enter 6-Digit PIN)');
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLParagraphElement>(null);
   const timersRef = useRef<number[]>([]);
@@ -72,7 +78,7 @@ export function LucianPinKeypad({
 
   const [phase, setPhase] = useState<'idle' | 'checking' | 'success' | 'error'>('idle');
   const [errorText, setErrorText] = useState<string>('');
-  const [headerText, setHeaderText] = useState<string>(title);
+  const [headerText, setHeaderText] = useState<string>(resolvedTitle);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -94,9 +100,9 @@ export function LucianPinKeypad({
 
   useEffect(() => {
     if (phase === 'idle') {
-      setHeaderText(title);
+      setHeaderText(resolvedTitle);
     }
-  }, [title, phase]);
+  }, [resolvedTitle, phase]);
 
   const runShuffle = useCallback(
     (animate: boolean) => {
@@ -170,7 +176,7 @@ export function LucianPinKeypad({
 
       if (result.ok) {
         setPhase('success');
-        swapHeader('기기 페어링 완료 (Device Paired)');
+        swapHeader(isEn ? 'Device Paired!' : '기기 페어링 완료 (Device Paired)');
         // 성공 후 상위 라우터 이동을 기다리되, 같은 화면에 머무는 시연 상황이면 2.4초 뒤 재입력 가능 상태로 복귀
         scheduleTimer(() => {
           const empty = ['', '', '', '', '', ''];
@@ -178,7 +184,7 @@ export function LucianPinKeypad({
           setSlots(empty);
           setCursorIndex(0);
           setPhase('idle');
-          swapHeader(title);
+          swapHeader(resolvedTitle);
           busyRef.current = false;
         }, reduced ? 1200 : 2400);
         return;
@@ -187,7 +193,10 @@ export function LucianPinKeypad({
       // 실패: 붉은 흔들림 후 자동 초기화
       setPhase('error');
       setErrorText(
-        result.error || '유효하지 않거나 만료된 PIN입니다 (Invalid or Expired PIN)'
+        result.error ||
+          (isEn
+            ? 'Invalid or expired PIN. Please try again.'
+            : '유효하지 않거나 만료된 PIN입니다 (Invalid or Expired PIN)')
       );
 
       scheduleTimer(() => {
@@ -202,7 +211,7 @@ export function LucianPinKeypad({
         busyRef.current = false;
       }, reduced ? 300 : 680);
     },
-    [runShuffle, scheduleTimer, shuffle, swapHeader, title]
+    [isEn, resolvedTitle, runShuffle, scheduleTimer, shuffle, swapHeader]
   );
 
   const applyDigitsFrom = useCallback(
@@ -470,7 +479,7 @@ export function LucianPinKeypad({
                 if (!busyRef.current) runShuffle(true);
               }}
             >
-              <span>재배열</span>
+              <span>{isEn ? 'Shuffle' : '재배열'}</span>
             </button>
           ) : (
             <button
@@ -479,7 +488,7 @@ export function LucianPinKeypad({
               onPointerDown={() => flashKey('clr')}
               onClick={handleClearAll}
             >
-              <span>초기화</span>
+              <span>{isEn ? 'Clear' : '초기화'}</span>
             </button>
           )}
 
@@ -513,8 +522,11 @@ export function LucianPinKeypad({
 
       <p className="u480-live" role="status" aria-live="polite">
         {phase === 'success'
-          ? '기기 페어링 인증 완료'
-          : errorText || `${filledCount}자리 입력됨`}
+          ? isEn
+            ? 'Device pairing verified'
+            : '기기 페어링 인증 완료'
+          : errorText ||
+            (isEn ? `${filledCount} digits entered` : `${filledCount}자리 입력됨`)}
       </p>
     </div>
   );

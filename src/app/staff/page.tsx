@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import { LucianThemeToggle } from '@/components/lucian';
+import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 import { BaleSyncCalendarView } from '@/components/calendar/BaleSyncCalendarView';
 import { useBaleSync } from '@/lib/store/balesync-store';
 import {
@@ -32,19 +33,36 @@ import {
   VISA_TYPE_OPTIONS,
 } from '@/lib/utils/hr-calc';
 import { getTodayKstDateStr } from '@/lib/utils/korean-holidays';
+import { MobileLangSwitch, useMobileLang } from '@/lib/utils/mobile-i18n';
 import type { LeaveType, VisaType } from '@/types/balesync';
 
 type StaffTab = 'profile' | 'hours' | 'leave' | 'calendar';
 
+const LEAVE_TYPE_EN: Record<LeaveType, { label: string; shortLabel: string }> = {
+  ANNUAL: { label: 'Annual Leave (1 day)', shortLabel: 'Annual (1d)' },
+  HALF_AM: { label: 'AM Half-Day Leave (0.5 day)', shortLabel: 'AM Half' },
+  HALF_PM: { label: 'PM Half-Day Leave (0.5 day)', shortLabel: 'PM Half' },
+  SICK: { label: 'Sick Leave (No deduction)', shortLabel: 'Sick' },
+  UNPAID: { label: 'Unpaid Leave', shortLabel: 'Unpaid' },
+};
+
+const ATTENDANCE_STATUS_LABEL: Record<string, { ko: string; en: string }> = {
+  PRESENT: { ko: '정상출근', en: 'Present' },
+  LATE: { ko: '지각/조퇴', en: 'Late' },
+  ANNUAL_LEAVE: { ko: '연차휴가', en: 'Annual Leave' },
+  HALF_LEAVE: { ko: '반차', en: 'Half Day' },
+  ABSENT: { ko: '결근', en: 'Absent' },
+  OFF: { ko: '휴무', en: 'Day Off' },
+};
+
 /**
- * 온누리엘디 무역 — 직원 셀프 모바일 웹앱 (/staff)
- * - 직원 직접 회원가입·로그인
- * - 본인 정보·증명사진·비자·급여계좌 직접 등록/수정
- * - 월별 내 근무시간(출근·정규·연장·휴일) 조회
- * - 모바일 연차/반차 신청 & 데스크 승인/거부 결과 실시간 확인
- * - '옷장정리' 이식 회사 공유 일정 캘린더 (나만보기 메모는 자동 차단)
+ * 온누리LD무역 — 직원 전용 모바일 웹앱 (/staff)
+ * - 한국어 ↔ 영어(KO / EN) 즉시 전환 지원
+ * - 공식 골드 LD 마크 기반 독립 PWA 웹앱 설치(/manifest-staff.webmanifest) 지원
+ * - 회원가입·로그인 / 프로필·증명사진·비자·급여계좌 / 근무시간 / 연차 신청·승인 확인 / 공유 캘린더
  */
 export default function StaffSelfPortalPage() {
+  const { lang, setLang, isEn, t } = useMobileLang();
   const {
     state,
     isHydrated,
@@ -72,13 +90,11 @@ export default function StaffSelfPortalPage() {
   const [activeTab, setActiveTab] = useState<StaffTab>('profile');
   const [month, setMonth] = useState(() => selectedDate.slice(0, 7));
 
-  // 연차 신청 폼
   const [leaveDate, setLeaveDate] = useState(getTodayKstDateStr());
   const [leaveType, setLeaveType] = useState<LeaveType>('ANNUAL');
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveNotice, setLeaveNotice] = useState<string | null>(null);
 
-  // 내 정보 수정 상태
   const fileRef = useRef<HTMLInputElement>(null);
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
   const [profileDraft, setProfileDraft] = useState<Record<string, string | boolean | null>>({});
@@ -140,19 +156,25 @@ export default function StaffSelfPortalPage() {
         className="min-h-dvh flex items-center justify-center text-xs"
         style={{ background: 'var(--ux-page)', color: 'var(--ux-ink-3)' }}
       >
-        직원 포털 로딩 중...
+        {t('직원 웹앱 로딩 중...', 'Loading Staff App...')}
       </div>
     );
   }
 
-  // 비로그인 상태: 로그인 / 회원가입 화면
+  // 비로그인 상태: 로그인 / 신규 가입 화면
   if (!me) {
     const handleAuthSubmit = (e: React.FormEvent) => {
       e.preventDefault();
       setAuthError(null);
       if (authMode === 'login') {
         const res = loginStaff(loginId, password);
-        if (!res.ok) setAuthError(res.error || '로그인 실패');
+        if (!res.ok) {
+          setAuthError(
+            isEn
+              ? 'Invalid Login ID or password. Please check again.'
+              : res.error || '로그인 실패'
+          );
+        }
       } else {
         const res = registerStaffAccount({
           loginId,
@@ -163,195 +185,265 @@ export default function StaffSelfPortalPage() {
           isForeigner: signupForeigner,
           phone: signupPhone,
         });
-        if (!res.ok) setAuthError(res.error || '회원가입 실패');
+        if (!res.ok) {
+          setAuthError(
+            isEn
+              ? res.error?.includes('이미')
+                ? 'This Login ID is already taken. Try another ID.'
+                : 'Sign-up failed. Please check all required fields.'
+              : res.error || '회원가입 실패'
+          );
+        }
       }
     };
 
     return (
       <div
-        className="min-h-dvh flex flex-col items-center justify-center p-4"
+        className="min-h-dvh flex flex-col justify-between p-4"
         style={{ background: 'var(--ux-page)', color: 'var(--ux-ink)' }}
       >
-        <div className="fixed top-3 right-3 flex items-center gap-2">
+        {/* 상단 유틸리티 바 */}
+        <header className="w-full max-w-md mx-auto flex items-center justify-between gap-2">
           <Link
             href="/field"
-            className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs"
+            className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1.5 text-xs"
           >
-            <Smartphone className="w-3.5 h-3.5" />
-            <span>베일 카운터</span>
+            <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--ux-accent)' }} />
+            <span>{t('현장 카운터', 'Field App')}</span>
           </Link>
-          <LucianThemeToggle />
-        </div>
 
-        <div className="lx-card w-full max-w-md p-6 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <OnnuriBrandMark size="md" />
-              <div className="min-w-0">
-                <div className="text-base font-extrabold tracking-tight truncate">
-                  온누리엘디 무역
+          <div className="flex items-center gap-1.5">
+            <PwaInstallButton
+              appNameKo="온누리LD 직원"
+              appNameEn="Onnuri LD Staff"
+              lang={lang}
+              compact
+            />
+            <MobileLangSwitch lang={lang} onChange={setLang} />
+            <LucianThemeToggle />
+          </div>
+        </header>
+
+        <main className="w-full max-w-md mx-auto my-6">
+          <div className="lx-card p-6 space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <OnnuriBrandMark size="lg" />
+                <div className="min-w-0">
+                  <div className="text-base font-extrabold tracking-tight truncate">
+                    {t('온누리LD무역', 'Onnuri LD Trading')}
+                  </div>
+                  <p
+                    className="text-[11px] truncate"
+                    style={{ color: 'var(--ux-ink-3)' }}
+                  >
+                    {t('직원 전용 모바일 웹앱 (Staff App)', 'Employee Self-Service App')}
+                  </p>
                 </div>
-                <p className="text-[11px] truncate" style={{ color: 'var(--ux-ink-3)' }}>
-                  직원 전용 모바일 포털 (Onnuri LD Staff)
-                </p>
               </div>
+              <span
+                className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded border shrink-0"
+                style={{ borderColor: 'var(--ux-line-2)', color: 'var(--ux-ink-3)' }}
+              >
+                STAFF
+              </span>
             </div>
-            <span
-              className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded border shrink-0"
-              style={{ borderColor: 'var(--ux-line-2)', color: 'var(--ux-ink-3)' }}
-            >
-              STAFF
-            </span>
-          </div>
 
-          <div
-            className="grid grid-cols-2 p-1 rounded-xl text-xs font-bold"
-            style={{
-              background: 'var(--ux-surface-2)',
-              border: '1px solid var(--ux-line)',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthError(null);
-              }}
-              className="h-9 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            <div
+              className="grid grid-cols-2 p-1 rounded-[10px] text-xs font-bold"
               style={{
-                background: authMode === 'login' ? 'var(--ux-surface)' : 'transparent',
-                color: authMode === 'login' ? 'var(--ux-ink)' : 'var(--ux-ink-3)',
+                background: 'var(--ux-surface-2)',
+                border: '1px solid var(--ux-line)',
               }}
             >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>로그인 (Sign In)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signup');
-                setAuthError(null);
-              }}
-              className="h-9 rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              style={{
-                background: authMode === 'signup' ? 'var(--ux-surface)' : 'transparent',
-                color: authMode === 'signup' ? 'var(--ux-ink)' : 'var(--ux-ink-3)',
-              }}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>신규 가입 (Sign Up)</span>
-            </button>
-          </div>
-
-          <form onSubmit={handleAuthSubmit} className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label className="font-bold">아이디 (Login ID) *</label>
-              <input
-                required
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                placeholder="예: somchai, kim (영문 소문자·숫자)"
-                className="lx-input w-full h-10 px-3 font-mono text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-bold">비밀번호 (Password) *</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="4자리 이상 비밀번호"
-                className="lx-input w-full h-10 px-3 font-mono text-sm"
-              />
-            </div>
-
-            {authMode === 'signup' && (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="font-bold">이름 (Name KO) *</label>
-                    <input
-                      required
-                      value={signupNameKo}
-                      onChange={(e) => setSignupNameKo(e.target.value)}
-                      placeholder="예: 솜차이"
-                      className="lx-input w-full h-10 px-3"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-bold">여권 영문명 (EN)</label>
-                    <input
-                      value={signupNameEn}
-                      onChange={(e) => setSignupNameEn(e.target.value)}
-                      placeholder="SOMCHAI"
-                      className="lx-input w-full h-10 px-3 font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="font-bold">국적 (Nationality)</label>
-                    <input
-                      value={signupNationality}
-                      onChange={(e) => setSignupNationality(e.target.value)}
-                      className="lx-input w-full h-10 px-3"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-bold">휴대폰 (Phone)</label>
-                    <input
-                      value={signupPhone}
-                      onChange={(e) => setSignupPhone(e.target.value)}
-                      placeholder="010-0000-0000"
-                      className="lx-input w-full h-10 px-3 font-mono"
-                    />
-                  </div>
-                </div>
-
-                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={signupForeigner}
-                    onChange={(e) => setSignupForeigner(e.target.checked)}
-                  />
-                  <span>외국인 직원입니다 (Foreign Worker · 비자 정보 등록)</span>
-                </label>
-              </>
-            )}
-
-            {authError && (
-              <div
-                className="rounded-xl px-3 py-2 font-semibold flex items-center gap-1.5"
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError(null);
+                }}
+                className="h-9 rounded-[7px] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                 style={{
-                  background: 'var(--ux-danger-soft)',
-                  color: 'var(--ux-danger)',
+                  background: authMode === 'login' ? 'var(--ux-surface)' : 'transparent',
+                  color: authMode === 'login' ? 'var(--ux-ink)' : 'var(--ux-ink-3)',
+                  boxShadow:
+                    authMode === 'login' ? '0 1px 2px var(--ux-shadow-strong)' : 'none',
                 }}
               >
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{authError}</span>
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{t('로그인', 'Sign In')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError(null);
+                }}
+                className="h-9 rounded-[7px] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                style={{
+                  background: authMode === 'signup' ? 'var(--ux-surface)' : 'transparent',
+                  color: authMode === 'signup' ? 'var(--ux-ink)' : 'var(--ux-ink-3)',
+                  boxShadow:
+                    authMode === 'signup' ? '0 1px 2px var(--ux-shadow-strong)' : 'none',
+                }}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>{t('신규 가입', 'Sign Up')}</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold">
+                  {t('아이디 (Login ID) *', 'Login ID *')}
+                </label>
+                <input
+                  required
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  placeholder={t(
+                    '예: somchai, kim (영문 소문자·숫자)',
+                    'e.g. somchai, kim (lowercase letters/numbers)'
+                  )}
+                  autoComplete="username"
+                  className="lx-input w-full h-10 px-3 font-mono text-sm"
+                />
               </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold">
+                  {t('비밀번호 (Password) *', 'Password *')}
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t('4자리 이상 비밀번호', 'At least 4 characters')}
+                  autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                  className="lx-input w-full h-10 px-3 font-mono text-sm"
+                />
+              </div>
+
+              {authMode === 'signup' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="font-semibold">
+                        {t('이름 *', 'Display Name *')}
+                      </label>
+                      <input
+                        required
+                        value={signupNameKo}
+                        onChange={(e) => setSignupNameKo(e.target.value)}
+                        placeholder={t('예: 솜차이', 'e.g. Somchai')}
+                        className="lx-input w-full h-10 px-3"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-semibold">
+                        {t('여권 영문명', 'Passport Name (EN)')}
+                      </label>
+                      <input
+                        value={signupNameEn}
+                        onChange={(e) => setSignupNameEn(e.target.value)}
+                        placeholder="SOMCHAI SUKSAWAT"
+                        className="lx-input w-full h-10 px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="font-semibold">
+                        {t('국적', 'Nationality')}
+                      </label>
+                      <input
+                        value={signupNationality}
+                        onChange={(e) => setSignupNationality(e.target.value)}
+                        placeholder={t('태국 / 베트남 / 한국', 'Thailand / Vietnam / etc.')}
+                        className="lx-input w-full h-10 px-3"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-semibold">
+                        {t('휴대폰', 'Phone Number')}
+                      </label>
+                      <input
+                        value={signupPhone}
+                        onChange={(e) => setSignupPhone(e.target.value)}
+                        placeholder="010-0000-0000"
+                        className="lx-input w-full h-10 px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 font-medium cursor-pointer pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={signupForeigner}
+                      onChange={(e) => setSignupForeigner(e.target.checked)}
+                    />
+                    <span>
+                      {t(
+                        '외국인 직원입니다 (비자 정보 등록)',
+                        'Foreign Worker (Enable Visa & ARC fields)'
+                      )}
+                    </span>
+                  </label>
+                </>
+              )}
+
+              {authError && (
+                <div
+                  className="rounded-lg px-3 py-2 font-semibold flex items-center gap-1.5"
+                  style={{
+                    background: 'var(--ux-danger-soft)',
+                    color: 'var(--ux-danger)',
+                  }}
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="lx-btn-primary w-full h-11 text-sm font-bold cursor-pointer"
+              >
+                {authMode === 'login'
+                  ? t('로그인', 'Sign In')
+                  : t('회원가입 완료', 'Create Account')}
+              </button>
+            </form>
+
+            {authMode === 'login' && (
+              <p
+                className="text-[11px] text-center"
+                style={{ color: 'var(--ux-ink-3)' }}
+              >
+                {isEn ? (
+                  <>
+                    Demo IDs: <code>somchai</code> / <code>kim</code> (PW{' '}
+                    <code>1234</code>)
+                  </>
+                ) : (
+                  <>
+                    테스트 계정: <code>somchai</code> / <code>kim</code> (초기 비밀번호{' '}
+                    <code>1234</code>)
+                  </>
+                )}
+              </p>
             )}
+          </div>
+        </main>
 
-            <button
-              type="submit"
-              className="lx-btn-primary w-full h-11 text-sm font-extrabold cursor-pointer"
-            >
-              {authMode === 'login' ? '로그인 (Sign In)' : '회원가입 완료 (Create Account)'}
-            </button>
-          </form>
-
-          {authMode === 'login' && (
-            <p
-              className="text-[11px] text-center"
-              style={{ color: 'var(--ux-ink-3)' }}
-            >
-              테스트 계정: <code>somchai</code> / <code>kim</code> (초기 비밀번호 <code>1234</code>)
-            </p>
-          )}
-        </div>
+        <footer
+          className="text-center text-[11px]"
+          style={{ color: 'var(--ux-ink-3)' }}
+        >
+          © Onnuri LD Trading Co., Ltd.
+        </footer>
       </div>
     );
   }
@@ -363,6 +455,14 @@ export default function StaffSelfPortalPage() {
   };
 
   const visaInfo = getExpiryStatus(me.visa_expiry_date, selectedDate);
+  const visaBadgeEn =
+    visaInfo.daysLeft === null
+      ? 'Not Set'
+      : visaInfo.daysLeft < 0
+        ? `Expired D+${Math.abs(visaInfo.daysLeft)}`
+        : visaInfo.daysLeft === 0
+          ? 'Expires Today'
+          : `D-${visaInfo.daysLeft}`;
 
   const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -370,8 +470,10 @@ export default function StaffSelfPortalPage() {
     try {
       const compressed = await compressIdPhotoFile(file);
       updateOwnStaffProfile(me.id, { photo_data_url: compressed });
-      setProfileSavedMsg('증명사진이 저장되었습니다.');
-      window.setTimeout(() => setProfileSavedMsg(null), 2000);
+      setProfileSavedMsg(
+        t('증명사진이 저장되었습니다.', 'ID photo saved successfully.')
+      );
+      window.setTimeout(() => setProfileSavedMsg(null), 2200);
     } catch {
       // 무시
     }
@@ -397,7 +499,12 @@ export default function StaffSelfPortalPage() {
     });
     if (res.ok) {
       setProfileDraft({});
-      setProfileSavedMsg('내 정보가 사무실 데스크에 실시간 반영되었습니다!');
+      setProfileSavedMsg(
+        t(
+          '내 정보가 사무실 데스크에 실시간 반영되었습니다.',
+          'Profile synced with the office desk.'
+        )
+      );
       window.setTimeout(() => setProfileSavedMsg(null), 2500);
     }
   };
@@ -414,7 +521,10 @@ export default function StaffSelfPortalPage() {
     if (res.ok) {
       setLeaveReason('');
       setLeaveNotice(
-        '연차 신청이 사무실 데스크로 전송되었습니다. 승인 결과를 아래에서 확인하세요!'
+        t(
+          '연차 신청이 사무실 데스크로 전송되었습니다. 아래에서 승인 상태를 확인하세요.',
+          'Leave request sent to the office. Check approval status below.'
+        )
       );
       window.setTimeout(() => setLeaveNotice(null), 3500);
     }
@@ -427,50 +537,38 @@ export default function StaffSelfPortalPage() {
     >
       {/* 상단 고정 헤더 */}
       <header
-        className="sticky top-0 z-30 h-14 px-4 border-b backdrop-blur-md flex items-center justify-between gap-2"
+        className="sticky top-0 z-30 h-14 px-3.5 border-b backdrop-blur-md flex items-center justify-between gap-2"
         style={{ background: 'var(--ux-glass)', borderColor: 'var(--ux-line)' }}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className="w-8 h-8 rounded-full overflow-hidden border flex items-center justify-center shrink-0"
-            style={{ borderColor: 'var(--ux-line-2)', background: 'var(--ux-surface-2)' }}
-          >
-            {me.photo_data_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={me.photo_data_url}
-                alt={me.name_ko}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <UserRound className="w-4 h-4" style={{ color: 'var(--ux-ink-3)' }} />
-            )}
-          </div>
+        <div className="flex items-center gap-2 min-w-0">
+          <OnnuriBrandMark size="sm" />
           <div className="min-w-0">
             <div className="text-sm font-bold truncate">
-              {me.name_ko}
-              <span
-                className="ml-1.5 text-[10.5px] font-medium"
-                style={{ color: 'var(--ux-ink-3)' }}
-              >
-                온누리엘디
-              </span>
+              {isEn && me.name_en ? me.name_en : me.name_ko}
             </div>
-            <div className="text-[10.5px] truncate" style={{ color: 'var(--ux-ink-3)' }}>
-              {me.department} · @{me.login_id}
+            <div className="text-[10px] truncate" style={{ color: 'var(--ux-ink-3)' }}>
+              {me.department.split('(')[0].trim()} · @{me.login_id}
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <PwaInstallButton
+            appNameKo="온누리LD 직원"
+            appNameEn="Onnuri LD Staff"
+            lang={lang}
+            compact
+          />
+          <MobileLangSwitch lang={lang} onChange={setLang} />
           <LucianThemeToggle />
           <button
             type="button"
             onClick={logoutStaff}
-            className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs cursor-pointer"
+            title={t('로그아웃', 'Sign Out')}
+            className="lx-btn-ghost h-8 px-2 inline-flex items-center gap-1 text-xs cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>로그아웃</span>
+            <span className="hidden sm:inline">{t('로그아웃', 'Sign Out')}</span>
           </button>
         </div>
       </header>
@@ -482,16 +580,18 @@ export default function StaffSelfPortalPage() {
             visaInfo.urgency === 'URGENT_30' ||
             visaInfo.urgency === 'SOON_60') && (
             <div
-              className="rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-center gap-2"
+              className="rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center gap-2"
               style={{
                 background: 'var(--ux-danger-soft)',
-                borderColor: 'color-mix(in srgb, var(--ux-danger) 35%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--ux-danger) 30%, transparent)',
                 color: 'var(--ux-danger)',
               }}
             >
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>
-                비자 만료 안내 ({me.visa_type}): {me.visa_expiry_date} ({visaInfo.badgeText}) — 사무실에 연장 서류를 확인해 주세요!
+                {isEn
+                  ? `Visa Expiry Alert (${me.visa_type}): ${me.visa_expiry_date} (${visaBadgeEn}) — Please check renewal documents with the office.`
+                  : `비자 만료 안내 (${me.visa_type}): ${me.visa_expiry_date} (${visaInfo.badgeText}) — 사무실에 연장 서류를 확인해 주세요.`}
               </span>
             </div>
           )}
@@ -502,7 +602,7 @@ export default function StaffSelfPortalPage() {
             <section className="lx-card p-4 space-y-4">
               <div className="flex items-center gap-4">
                 <div
-                  className="w-20 h-24 rounded-2xl overflow-hidden border flex items-center justify-center shrink-0"
+                  className="w-20 h-24 rounded-xl overflow-hidden border flex items-center justify-center shrink-0"
                   style={{
                     borderColor: 'var(--ux-line-2)',
                     background: 'var(--ux-surface-2)',
@@ -516,13 +616,21 @@ export default function StaffSelfPortalPage() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <UserRound className="w-8 h-8" style={{ color: 'var(--ux-ink-3)' }} />
+                    <UserRound
+                      className="w-8 h-8"
+                      style={{ color: 'var(--ux-ink-3)' }}
+                    />
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-sm font-extrabold">증명사진 (ID Photo)</div>
+                  <div className="text-sm font-bold">
+                    {t('증명사진', 'ID Photo')}
+                  </div>
                   <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                    휴대폰 카메라로 찍거나 앨범에서 선택하면 자동 압축 저장됩니다.
+                    {t(
+                      '카메라로 촬영하거나 앨범에서 선택하면 자동 압축 저장됩니다.',
+                      'Take a photo or pick from gallery. Auto-compressed on upload.'
+                    )}
                   </p>
                   <input
                     ref={fileRef}
@@ -534,17 +642,19 @@ export default function StaffSelfPortalPage() {
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                    className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    <span>사진 촬영 / 업로드</span>
+                    <span>{t('사진 촬영 / 업로드', 'Take / Upload Photo')}</span>
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-bold">한글 이름 (Name KO)</label>
+                  <label className="font-semibold">
+                    {t('한글 이름', 'Name (Korean / Display)')}
+                  </label>
                   <input
                     value={getVal('name_ko')}
                     onChange={(e) =>
@@ -554,7 +664,9 @@ export default function StaffSelfPortalPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold">여권 영문명 (Passport Name)</label>
+                  <label className="font-semibold">
+                    {t('여권 영문명', 'Passport Name (EN)')}
+                  </label>
                   <input
                     value={getVal('name_en')}
                     onChange={(e) =>
@@ -564,7 +676,9 @@ export default function StaffSelfPortalPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold">휴대폰 번호 (Phone)</label>
+                  <label className="font-semibold">
+                    {t('휴대폰 번호', 'Phone Number')}
+                  </label>
                   <input
                     value={getVal('phone')}
                     onChange={(e) =>
@@ -574,7 +688,9 @@ export default function StaffSelfPortalPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold">비상연락처 (Emergency Contact)</label>
+                  <label className="font-semibold">
+                    {t('비상연락처', 'Emergency Contact')}
+                  </label>
                   <input
                     value={getVal('emergency_contact')}
                     onChange={(e) =>
@@ -587,7 +703,9 @@ export default function StaffSelfPortalPage() {
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <label className="font-bold">거주지 주소 / 기숙사 (Address)</label>
+                  <label className="font-semibold">
+                    {t('거주지 주소 / 기숙사', 'Address / Dormitory')}
+                  </label>
                   <input
                     value={getVal('address')}
                     onChange={(e) =>
@@ -602,13 +720,15 @@ export default function StaffSelfPortalPage() {
             {/* 외국인 비자 정보 */}
             {me.is_foreigner && (
               <section className="lx-card p-4 space-y-3">
-                <div className="text-sm font-extrabold flex items-center gap-1.5">
+                <div className="text-sm font-bold flex items-center gap-1.5">
                   <Globe2 className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
-                  <span>내 비자 · 여권 정보 (My Visa &amp; Passport)</span>
+                  <span>{t('내 비자 · 여권 정보', 'My Visa & Passport')}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="font-bold">비자 종류 (Visa Type)</label>
+                    <label className="font-semibold">
+                      {t('비자 종류', 'Visa Type')}
+                    </label>
                     <select
                       value={getVal('visa_type') || me.visa_type}
                       onChange={(e) =>
@@ -626,7 +746,9 @@ export default function StaffSelfPortalPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="font-bold">외국인등록번호 (ARC No.)</label>
+                    <label className="font-semibold">
+                      {t('외국인등록번호 (ARC)', 'ARC Number')}
+                    </label>
                     <input
                       value={getVal('arc_number')}
                       onChange={(e) =>
@@ -636,7 +758,9 @@ export default function StaffSelfPortalPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="font-bold">여권번호 (Passport No.)</label>
+                    <label className="font-semibold">
+                      {t('여권번호', 'Passport Number')}
+                    </label>
                     <input
                       value={getVal('passport_number')}
                       onChange={(e) =>
@@ -649,7 +773,9 @@ export default function StaffSelfPortalPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="font-bold">비자 만료일 (Visa Expiry)</label>
+                    <label className="font-semibold">
+                      {t('비자 만료일', 'Visa Expiry Date')}
+                    </label>
                     <input
                       type="date"
                       value={getVal('visa_expiry_date')}
@@ -668,13 +794,13 @@ export default function StaffSelfPortalPage() {
 
             {/* 급여 계좌 */}
             <section className="lx-card p-4 space-y-3">
-              <div className="text-sm font-extrabold flex items-center gap-1.5">
+              <div className="text-sm font-bold flex items-center gap-1.5">
                 <CreditCard className="w-4 h-4" style={{ color: 'var(--ux-mint)' }} />
-                <span>급여 수령 계좌 (Salary Bank Account)</span>
+                <span>{t('급여 수령 계좌', 'Salary Bank Account')}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="space-y-1">
-                  <label className="font-bold">은행 (Bank)</label>
+                  <label className="font-semibold">{t('은행', 'Bank')}</label>
                   <select
                     value={getVal('bank_name') || '하나은행'}
                     onChange={(e) =>
@@ -690,7 +816,9 @@ export default function StaffSelfPortalPage() {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold">계좌번호 (Account No.)</label>
+                  <label className="font-semibold">
+                    {t('계좌번호', 'Account Number')}
+                  </label>
                   <input
                     value={getVal('bank_account')}
                     onChange={(e) =>
@@ -700,7 +828,9 @@ export default function StaffSelfPortalPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold">예금주 (Holder)</label>
+                  <label className="font-semibold">
+                    {t('예금주명', 'Account Holder')}
+                  </label>
                   <input
                     value={getVal('bank_holder')}
                     onChange={(e) =>
@@ -714,7 +844,7 @@ export default function StaffSelfPortalPage() {
 
             {profileSavedMsg && (
               <div
-                className="rounded-xl px-3.5 py-2.5 font-bold flex items-center gap-2"
+                className="rounded-lg px-3.5 py-2.5 font-semibold flex items-center gap-2"
                 style={{ background: 'var(--ux-mint-soft)', color: 'var(--ux-mint)' }}
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -724,9 +854,9 @@ export default function StaffSelfPortalPage() {
 
             <button
               type="submit"
-              className="lx-btn-primary w-full h-11 text-sm font-extrabold cursor-pointer"
+              className="lx-btn-primary w-full h-11 text-sm font-bold cursor-pointer"
             >
-              내 정보 저장하기 (Save My Profile)
+              {t('내 정보 저장하기', 'Save My Profile')}
             </button>
           </form>
         )}
@@ -735,8 +865,8 @@ export default function StaffSelfPortalPage() {
         {activeTab === 'hours' && (
           <div className="space-y-3">
             <div className="lx-card p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-sm font-extrabold">
-                내 월별 근무시간 (My Work Hours)
+              <div className="text-sm font-bold">
+                {t('내 월별 근무시간', 'My Monthly Work Hours')}
               </div>
               <input
                 type="month"
@@ -751,26 +881,27 @@ export default function StaffSelfPortalPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
               <div className="lx-card p-3.5">
                 <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  출근일수 (Days)
+                  {t('출근일수', 'Work Days')}
                 </div>
-                <div className="text-xl font-black mt-0.5">
-                  {myHourSummary.workDays}일
+                <div className="text-xl font-extrabold font-mono mt-0.5">
+                  {myHourSummary.workDays}
+                  {isEn ? 'd' : '일'}
                 </div>
               </div>
               <div className="lx-card p-3.5">
                 <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  정규근무 (Regular)
+                  {t('정규근무', 'Regular')}
                 </div>
-                <div className="text-xl font-black mt-0.5">
+                <div className="text-xl font-extrabold font-mono mt-0.5">
                   {myHourSummary.regular}h
                 </div>
               </div>
               <div className="lx-card p-3.5">
                 <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  연장근무 (Overtime)
+                  {t('연장근무', 'Overtime')}
                 </div>
                 <div
-                  className="text-xl font-black mt-0.5"
+                  className="text-xl font-extrabold font-mono mt-0.5"
                   style={{ color: 'var(--ux-warn)' }}
                 >
                   +{myHourSummary.overtime}h
@@ -778,10 +909,10 @@ export default function StaffSelfPortalPage() {
               </div>
               <div className="lx-card p-3.5">
                 <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  휴일근무 (Holiday)
+                  {t('휴일근무', 'Holiday')}
                 </div>
                 <div
-                  className="text-xl font-black mt-0.5"
+                  className="text-xl font-extrabold font-mono mt-0.5"
                   style={{ color: 'var(--ux-accent)' }}
                 >
                   {myHourSummary.holiday}h
@@ -795,41 +926,50 @@ export default function StaffSelfPortalPage() {
                   className="p-8 text-center text-xs"
                   style={{ color: 'var(--ux-ink-3)' }}
                 >
-                  {month}에 기록된 출퇴근 내역이 없습니다.
+                  {isEn
+                    ? `No attendance records found for ${month}.`
+                    : `${month}에 기록된 출퇴근 내역이 없습니다.`}
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="lx-table-head text-[11px]">
-                      <th className="py-2.5 px-3">날짜</th>
-                      <th className="py-2.5 px-3">상태</th>
-                      <th className="py-2.5 px-3">출근 ~ 퇴근</th>
-                      <th className="py-2.5 px-3 text-right">정규 / 연장</th>
+                      <th className="py-2.5 px-3">{t('날짜', 'Date')}</th>
+                      <th className="py-2.5 px-3">{t('상태', 'Status')}</th>
+                      <th className="py-2.5 px-3">{t('출근 ~ 퇴근', 'In ~ Out')}</th>
+                      <th className="py-2.5 px-3 text-right">
+                        {t('정규 / 연장', 'Reg / OT')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="tabular-nums">
-                    {myAttendance.map((r) => (
-                      <tr key={r.id} className="lx-table-row">
-                        <td className="py-2.5 px-3 font-mono font-bold">
-                          {r.work_date}
-                        </td>
-                        <td className="py-2.5 px-3 font-semibold">{r.status}</td>
-                        <td className="py-2.5 px-3 font-mono">
-                          {r.check_in && r.check_out
-                            ? `${r.check_in} ~ ${r.check_out}`
-                            : '—'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold">
-                          {r.regular_hours}h
-                          {r.overtime_hours > 0 && (
-                            <span style={{ color: 'var(--ux-warn)' }}>
-                              {' '}
-                              +{r.overtime_hours}h
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {myAttendance.map((r) => {
+                      const stMeta = ATTENDANCE_STATUS_LABEL[r.status];
+                      return (
+                        <tr key={r.id} className="lx-table-row">
+                          <td className="py-2.5 px-3 font-mono font-bold">
+                            {r.work_date}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium">
+                            {stMeta ? (isEn ? stMeta.en : stMeta.ko) : r.status}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono">
+                            {r.check_in && r.check_out
+                              ? `${r.check_in} ~ ${r.check_out}`
+                              : '—'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold">
+                            {r.regular_hours}h
+                            {r.overtime_hours > 0 && (
+                              <span style={{ color: 'var(--ux-warn)' }}>
+                                {' '}
+                                +{r.overtime_hours}h
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -840,46 +980,52 @@ export default function StaffSelfPortalPage() {
         {/* 탭 3: 모바일 연차 신청 & 승인 결과 확인 */}
         {activeTab === 'leave' && (
           <div className="space-y-4">
-            {/* 내 연차 잔여 요약 */}
             <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
               <div className="lx-card p-3.5">
                 <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  총 연차 (Total)
+                  {t('총 연차', 'Total')}
                 </div>
-                <div className="text-xl font-black mt-0.5">
-                  {myLeaveBalance.total}일
-                </div>
-              </div>
-              <div className="lx-card p-3.5">
-                <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  사용 완료 (Used)
-                </div>
-                <div className="text-xl font-black mt-0.5">
-                  {myLeaveBalance.used}일
+                <div className="text-xl font-extrabold font-mono mt-0.5">
+                  {myLeaveBalance.total}
+                  {isEn ? 'd' : '일'}
                 </div>
               </div>
               <div className="lx-card p-3.5">
                 <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  잔여 연차 (Left)
+                  {t('사용 완료', 'Used')}
+                </div>
+                <div className="text-xl font-extrabold font-mono mt-0.5">
+                  {myLeaveBalance.used}
+                  {isEn ? 'd' : '일'}
+                </div>
+              </div>
+              <div className="lx-card p-3.5">
+                <div className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
+                  {t('잔여 연차', 'Remaining')}
                 </div>
                 <div
-                  className="text-xl font-black mt-0.5"
+                  className="text-xl font-extrabold font-mono mt-0.5"
                   style={{ color: 'var(--ux-mint)' }}
                 >
-                  {myLeaveBalance.remaining}일
+                  {myLeaveBalance.remaining}
+                  {isEn ? 'd' : '일'}
                 </div>
               </div>
             </div>
 
-            {/* 연차 신청 폼 */}
-            <form onSubmit={handleLeaveSubmit} className="lx-card p-4 space-y-3 text-xs">
-              <div className="text-sm font-extrabold">
-                연차 · 휴가 신청하기 (Apply for Leave)
+            <form
+              onSubmit={handleLeaveSubmit}
+              className="lx-card p-4 space-y-3 text-xs"
+            >
+              <div className="text-sm font-bold">
+                {t('연차 · 휴가 신청하기', 'Request Leave / Day Off')}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="font-bold">희망 날짜 (Date) *</label>
+                  <label className="font-semibold">
+                    {t('희망 날짜 *', 'Date *')}
+                  </label>
                   <input
                     type="date"
                     required
@@ -889,7 +1035,9 @@ export default function StaffSelfPortalPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-bold">휴가 유형 (Leave Type) *</label>
+                  <label className="font-semibold">
+                    {t('휴가 유형 *', 'Leave Type *')}
+                  </label>
                   <select
                     value={leaveType}
                     onChange={(e) => setLeaveType(e.target.value as LeaveType)}
@@ -897,7 +1045,7 @@ export default function StaffSelfPortalPage() {
                   >
                     {(Object.keys(LEAVE_TYPE_META) as LeaveType[]).map((k) => (
                       <option key={k} value={k}>
-                        {LEAVE_TYPE_META[k].label}
+                        {isEn ? LEAVE_TYPE_EN[k].label : LEAVE_TYPE_META[k].label}
                       </option>
                     ))}
                   </select>
@@ -905,19 +1053,24 @@ export default function StaffSelfPortalPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold">신청 사유 (Reason) *</label>
+                <label className="font-semibold">
+                  {t('신청 사유 *', 'Reason *')}
+                </label>
                 <input
                   required
                   value={leaveReason}
                   onChange={(e) => setLeaveReason(e.target.value)}
-                  placeholder="예: 출입국사무소 방문 / 병원 진료 / 개인 사정"
+                  placeholder={t(
+                    '예: 출입국사무소 방문 / 병원 진료 / 개인 사정',
+                    'e.g. Immigration office / Hospital / Personal errand'
+                  )}
                   className="lx-input w-full h-10 px-3"
                 />
               </div>
 
               {leaveNotice && (
                 <div
-                  className="rounded-xl px-3 py-2 font-bold"
+                  className="rounded-lg px-3 py-2 font-semibold"
                   style={{ background: 'var(--ux-mint-soft)', color: 'var(--ux-mint)' }}
                 >
                   {leaveNotice}
@@ -926,50 +1079,62 @@ export default function StaffSelfPortalPage() {
 
               <button
                 type="submit"
-                className="lx-btn-primary w-full h-11 inline-flex items-center justify-center gap-1.5 text-sm font-extrabold cursor-pointer"
+                className="lx-btn-primary w-full h-11 inline-flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>사무실 데스크로 신청 보내기</span>
+                <span>
+                  {t('사무실 데스크로 신청 보내기', 'Submit Leave Request')}
+                </span>
               </button>
             </form>
 
-            {/* 내 신청 & 승인 결과 내역 */}
             <section className="lx-card p-4 space-y-2.5">
-              <div className="text-sm font-extrabold">
-                내 연차 신청 내역 (My Leave History)
+              <div className="text-sm font-bold">
+                {t('내 연차 신청 내역', 'My Leave History')}
               </div>
               {myLeaves.length === 0 ? (
-                <p className="text-xs py-3 text-center" style={{ color: 'var(--ux-ink-3)' }}>
-                  아직 신청한 연차 내역이 없습니다.
+                <p
+                  className="text-xs py-3 text-center"
+                  style={{ color: 'var(--ux-ink-3)' }}
+                >
+                  {t(
+                    '아직 신청한 연차 내역이 없습니다.',
+                    'No leave requests submitted yet.'
+                  )}
                 </p>
               ) : (
                 <div className="space-y-2">
                   {myLeaves.map((l) => (
                     <div
                       key={l.id}
-                      className="lx-sub rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
+                      className="lx-sub rounded-lg p-3 flex items-center justify-between gap-2 text-xs"
                     >
                       <div className="space-y-0.5 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-extrabold">{l.leave_date}</span>
-                          <span className="font-semibold">
-                            {LEAVE_TYPE_META[l.leave_type].shortLabel}
+                          <span className="font-mono font-bold">
+                            {l.leave_date}
+                          </span>
+                          <span className="font-medium">
+                            {isEn
+                              ? LEAVE_TYPE_EN[l.leave_type].shortLabel
+                              : LEAVE_TYPE_META[l.leave_type].shortLabel}
                           </span>
                         </div>
                         <div style={{ color: 'var(--ux-ink-2)' }}>{l.reason}</div>
                         {l.reject_reason && (
                           <div
-                            className="text-[11px] font-bold"
+                            className="text-[11px] font-semibold"
                             style={{ color: 'var(--ux-danger)' }}
                           >
-                            거부 사유: {l.reject_reason}
+                            {t('거부 사유: ', 'Rejected reason: ')}
+                            {l.reject_reason}
                           </div>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         <span
-                          className="px-2.5 py-1 rounded-full text-[11px] font-extrabold"
+                          className="px-2 py-0.5 rounded text-[11px] font-bold"
                           style={{
                             background:
                               l.status === 'APPROVED'
@@ -986,17 +1151,17 @@ export default function StaffSelfPortalPage() {
                           }}
                         >
                           {l.status === 'APPROVED'
-                            ? '승인됨'
+                            ? t('승인됨', 'Approved')
                             : l.status === 'REJECTED'
-                              ? '거부됨'
-                              : '승인대기'}
+                              ? t('거부됨', 'Rejected')
+                              : t('승인대기', 'Pending')}
                         </span>
                         {l.status === 'PENDING' && (
                           <button
                             type="button"
                             onClick={() => deleteLeaveRecord(l.id)}
-                            title="신청 취소"
-                            className="p-1.5 rounded-lg cursor-pointer"
+                            title={t('신청 취소', 'Cancel Request')}
+                            className="p-1.5 rounded-md cursor-pointer"
                             style={{ color: 'var(--ux-danger)' }}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1011,11 +1176,17 @@ export default function StaffSelfPortalPage() {
           </div>
         )}
 
-        {/* 탭 4: 회사 공유 캘린더 (옷장정리 이식 · 읽기 전용 · 나만보기 차단) */}
+        {/* 탭 4: 회사 공유 캘린더 */}
         {activeTab === 'calendar' && (
           <div className="space-y-2.5">
-            <div className="lx-card px-4 py-2.5 text-xs" style={{ color: 'var(--ux-ink-2)' }}>
-              공휴일, 본인 연차, 사무실 공유 공지 메모를 확인할 수 있습니다. (사장님 비공개 메모는 표시되지 않습니다)
+            <div
+              className="lx-card px-4 py-2.5 text-xs"
+              style={{ color: 'var(--ux-ink-2)' }}
+            >
+              {t(
+                '공휴일, 본인 연차, 사무실 공유 공지 메모를 확인할 수 있습니다. (대표 비공개 메모는 표시되지 않습니다)',
+                'View Korean public holidays, your leave dates, and shared company notices.'
+              )}
             </div>
             <BaleSyncCalendarView
               memos={state.calendarMemos ?? []}
@@ -1037,10 +1208,10 @@ export default function StaffSelfPortalPage() {
       >
         {(
           [
-            { id: 'profile', label: '내 정보·비자', icon: UserRound },
-            { id: 'hours', label: '근무시간', icon: Clock },
-            { id: 'leave', label: '연차 신청', icon: CalendarOff },
-            { id: 'calendar', label: '일정 캘린더', icon: CalendarDays },
+            { id: 'profile', label: t('내 정보·비자', 'Profile'), icon: UserRound },
+            { id: 'hours', label: t('근무시간', 'Hours'), icon: Clock },
+            { id: 'leave', label: t('연차 신청', 'Leave'), icon: CalendarOff },
+            { id: 'calendar', label: t('캘린더', 'Calendar'), icon: CalendarDays },
           ] as const
         ).map((item) => {
           const Icon = item.icon;

@@ -37,6 +37,7 @@ import {
 import { CATEGORIES } from '@/constants/categories';
 import { useBaleSync, useHighlightedItemIds } from '@/lib/store/balesync-store';
 import { matchesItemQuery } from '@/lib/utils/choseong';
+import { MobileLangSwitch, useMobileLang } from '@/lib/utils/mobile-i18n';
 import type {
   AssignedCategory,
   BaleItem,
@@ -62,6 +63,7 @@ interface UndoRecord {
  */
 export default function FieldWorkPage() {
   const router = useRouter();
+  const { lang, setLang, isEn, t } = useMobileLang();
   const {
     state,
     isHydrated,
@@ -201,32 +203,32 @@ export default function FieldWorkPage() {
 
   const categoryTabs = useMemo<LucianPillTabItem[]>(
     () => [
-      { id: 'ALL', label: '전체 (All)' },
+      { id: 'ALL', label: isEn ? 'All' : '전체 (All)' },
       ...CATEGORIES.map((cat) => ({
         id: cat.ko,
-        label: cat.compactLabel,
+        label: isEn ? cat.en.split('&')[0].trim() : cat.compactLabel,
         accentColor: cat.accentHex,
       })),
     ],
-    []
+    [isEn]
   );
 
   const bottomTabs = useMemo<LucianBottomTabItem[]>(
     () => [
       {
         id: 'counter',
-        label: '베일 카운터 (Counter)',
+        label: isEn ? 'Bale Counter' : '베일 카운터 (Counter)',
         badge: totalTodayBales,
         icon: <PackagePlus className="w-5 h-5" />,
       },
       {
         id: 'trash',
-        label: '쓰레기 계근 (Trash kg)',
+        label: isEn ? 'Trash Weight (kg)' : '쓰레기 계근 (Trash kg)',
         badge: `${totalTrashKg}kg`,
         icon: <Scale className="w-5 h-5" />,
       },
     ],
-    [totalTodayBales, totalTrashKg]
+    [isEn, totalTodayBales, totalTrashKg]
   );
 
   const filteredStocks = useMemo(() => {
@@ -305,17 +307,21 @@ export default function FieldWorkPage() {
       setToasts((prev) => [
         {
           id: recId,
-          title: `마대 표기: ${code} (${measuredWeightKg ? `실측 ${measuredWeightKg.toFixed(1)}kg` : `${weightKg}kg`}) → 금일 누적 ${res.newTodayQty}개`,
+          title: isEn
+            ? `Mark on Bale: ${code} (${measuredWeightKg ? `${measuredWeightKg.toFixed(1)}kg` : `${weightKg}kg`}) → Today ${res.newTodayQty}`
+            : `마대 표기: ${code} (${measuredWeightKg ? `실측 ${measuredWeightKg.toFixed(1)}kg` : `${weightKg}kg`}) → 금일 누적 ${res.newTodayQty}개`,
           subtitle:
             delta > 0
               ? `Write ${code} on bale · Today ${res.newTodayQty}`
-              : `수량 -1 조정 · 금일 ${res.newTodayQty}개`,
+              : isEn
+                ? `Adjusted -1 · Today ${res.newTodayQty}`
+                : `수량 -1 조정 · 금일 ${res.newTodayQty}개`,
           canUndo: true,
         },
         ...prev.slice(0, 2),
       ]);
     },
-    [activeDevice?.id, isConfirmed, recordProductionDelta, selectedDate]
+    [activeDevice?.id, isConfirmed, isEn, recordProductionDelta, selectedDate]
   );
 
   const ackScaleCycle = useCallback(async (cycleId: string | null) => {
@@ -377,7 +383,7 @@ export default function FieldWorkPage() {
         className="min-h-dvh flex items-center justify-center text-xs"
         style={{ background: 'var(--ux-page)', color: 'var(--ux-ink-3)' }}
       >
-        기기 세션 확인 중...
+        {t('기기 세션 확인 중...', 'Checking device session...')}
       </div>
     );
   }
@@ -440,13 +446,15 @@ export default function FieldWorkPage() {
             >
               {totalTodayBales} Bales
             </span>
+            <MobileLangSwitch lang={lang} onChange={setLang} />
             <button
               type="button"
               onClick={() => {
                 clearStoredDeviceToken();
                 router.replace('/field/pair');
               }}
-              aria-label="기기 전환"
+              aria-label={t('기기 전환', 'Switch device')}
+              title={t('기기 전환', 'Switch device')}
               className="p-2 rounded-lg cursor-pointer"
               style={{ color: 'var(--ux-ink-2)' }}
             >
@@ -467,7 +475,10 @@ export default function FieldWorkPage() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="코드(LBJ) 또는 초성(ㅇㅈㅊㅂㅈ)..."
+                  placeholder={t(
+                    '코드(LBJ) 또는 초성(ㅇㅈㅊㅂㅈ)...',
+                    'Search code (LBJ) or item name...'
+                  )}
                   className="lx-input w-full h-10 pl-9 pr-8 text-sm"
                 />
                 {searchQuery && (
@@ -492,7 +503,7 @@ export default function FieldWorkPage() {
                   border: `1px solid ${todayOnly ? 'var(--ux-mint)' : 'var(--ux-line)'}`,
                 }}
               >
-                오늘만
+                {t('오늘만', 'Today')}
               </button>
             </div>
 
@@ -524,7 +535,7 @@ export default function FieldWorkPage() {
           />
         ) : filteredStocks.length === 0 ? (
           <div className="py-16 text-center space-y-2 text-xs" style={{ color: 'var(--ux-ink-3)' }}>
-            <p>조건에 맞는 품목이 없습니다.</p>
+            <p>{t('조건에 맞는 품목이 없습니다.', 'No matching items found.')}</p>
             <button
               type="button"
               onClick={() => {
@@ -534,7 +545,7 @@ export default function FieldWorkPage() {
               }}
               className="lx-btn-ghost px-3 py-1.5 text-xs cursor-pointer"
             >
-              필터 초기화
+              {t('필터 초기화', 'Reset Filters')}
             </button>
           </div>
         ) : (
@@ -587,8 +598,8 @@ export default function FieldWorkPage() {
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>
-                최근 입력 취소 (Undo: {lastUndo.code}{' '}
-                {lastUndo.delta > 0 ? `+${lastUndo.delta}` : lastUndo.delta})
+                {isEn ? 'Undo last entry' : '최근 입력 취소 (Undo)'}: {lastUndo.code}{' '}
+                {lastUndo.delta > 0 ? `+${lastUndo.delta}` : lastUndo.delta}
               </span>
             </button>
           )}

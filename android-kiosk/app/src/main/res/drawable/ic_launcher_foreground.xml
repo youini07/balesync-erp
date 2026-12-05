@@ -1,16 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#2563EB"
-        android:pathData="M24,30 C24,26.686 26.686,24 30,24 L78,24 C81.314,24 84,26.686 84,30 L84,78 C84,81.314 81.314,84 78,84 L30,84 C26.686,84 24,81.314 24,78 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,42 L72,42 L72,48 L36,48 Z M36,54 L72,54 L72,60 L36,60 Z M36,66 L60,66 L60,72 L36,72 Z" />
-    <path
-        android:fillColor="#10B981"
-        android:pathData="M66,64 L74,64 L74,72 L66,72 Z" />
+    <!-- 온누리LD무역 공식 인터로킹 LD 모노그램 (Adaptive Icon 66dp 안전 영역 중앙 배치) -->
+    <group
+        android:translateX="18"
+        android:translateY="18"
+        android:scaleX="0.28125"
+        android:scaleY="0.28125">
+        <path android:pathData="M33,66 H59.25 V166 H138 V189.75 H33 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="28"
+                    android:startY="90"
+                    android:endX="228"
+                    android:endY="165">
+                    <item android:offset="0.0" android:color="#FFC8AF99" />
+                    <item android:offset="0.22" android:color="#FFA1866E" />
+                    <item android:offset="0.48" android:color="#FFF1D7BC" />
+                    <item android:offset="0.72" android:color="#FFD7BC9F" />
+                    <item android:offset="0.88" android:color="#FFA58971" />
+                    <item android:offset="1.0" android:color="#FFCFB499" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M109.25,66 H161 A62,61.875 0 0,1 161,189.75 H156.75 V166 H161 A35.75,38.125 0 0,0 161,89.75 H136.75 V146 H109.25 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="28"
+                    android:startY="90"
+                    android:endX="228"
+                    android:endY="165">
+                    <item android:offset="0.0" android:color="#FFC8AF99" />
+                    <item android:offset="0.22" android:color="#FFA1866E" />
+                    <item android:offset="0.48" android:color="#FFF1D7BC" />
+                    <item android:offset="0.72" android:color="#FFD7BC9F" />
+                    <item android:offset="0.88" android:color="#FFA58971" />
+                    <item android:offset="1.0" android:color="#FFCFB499" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
 </vector>
