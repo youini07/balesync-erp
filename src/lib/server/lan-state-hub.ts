@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createInitialDemoState } from '@/data/seed-demo';
+import {
+  createInitialDemoState,
+  createInitialSeedAttendance,
+  createInitialSeedCalendarMemos,
+  createInitialSeedEmployees,
+  createInitialSeedLeaves,
+} from '@/data/seed-demo';
 import type { BaleSyncStateSnapshot } from '@/types/balesync';
 
 /**
@@ -76,6 +82,10 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
 
   const needsDeviceMigration = snapshot.devices.some((d) => !d.worker_name?.trim());
   const needsAuditMigration = !Array.isArray(snapshot.auditLogs);
+  const needsEmployeesMigration = !Array.isArray(snapshot.employees);
+  const needsAttendanceMigration = !Array.isArray(snapshot.attendanceRecords);
+  const needsLeaveMigration = !Array.isArray(snapshot.leaveRecords);
+  const needsCalendarMigration = !Array.isArray(snapshot.calendarMemos);
 
   if (
     nextName === snapshot.organization.name &&
@@ -84,7 +94,11 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
     nextSellerEnName === snapshot.organization.seller_en_name &&
     nextSellerEnAddress === snapshot.organization.seller_en_address &&
     !needsDeviceMigration &&
-    !needsAuditMigration
+    !needsAuditMigration &&
+    !needsEmployeesMigration &&
+    !needsAttendanceMigration &&
+    !needsLeaveMigration &&
+    !needsCalendarMigration
   ) {
     return snapshot;
   }
@@ -107,6 +121,18 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
         )
       : snapshot.devices,
     auditLogs: Array.isArray(snapshot.auditLogs) ? snapshot.auditLogs : [],
+    employees: needsEmployeesMigration
+      ? createInitialSeedEmployees()
+      : snapshot.employees,
+    attendanceRecords: needsAttendanceMigration
+      ? createInitialSeedAttendance()
+      : snapshot.attendanceRecords,
+    leaveRecords: needsLeaveMigration
+      ? createInitialSeedLeaves()
+      : snapshot.leaveRecords,
+    calendarMemos: needsCalendarMigration
+      ? createInitialSeedCalendarMemos()
+      : snapshot.calendarMemos,
   };
 }
 

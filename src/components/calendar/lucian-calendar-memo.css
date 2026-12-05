@@ -1,0 +1,494 @@
+/* Lucian UX/UI Prompt #273 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#273 */
+/* Lucian UX/UI Prompt #020 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#020 */
+/* Lucian UX/UI Prompt #014 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#014 */
+/* Lucian UX/UI Prompt #475 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#475 */
+/* '옷장정리' Lucian 포스트잇 캘린더 스타일 — BaleSync 라이트/다크(--ux-*) 토큰 완전 호환 */
+
+.lcm-shell {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  position: relative;
+}
+
+.lcm-calendar-col {
+  flex: 1 1 0%;
+  min-width: 0;
+  transition: width 0.42s cubic-bezier(0.3, 1.1, 0.4, 1);
+}
+
+@media (min-width: 1024px) {
+  .lcm-shell {
+    align-items: stretch;
+  }
+
+  .lcm-desktop-drawer-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 0px;
+    width: 0;
+    opacity: 0;
+    margin-left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transform: translateX(28px);
+    transition:
+      flex-basis 0.45s cubic-bezier(0.3, 1.1, 0.4, 1),
+      width 0.45s cubic-bezier(0.3, 1.1, 0.4, 1),
+      margin-left 0.45s cubic-bezier(0.3, 1.1, 0.4, 1),
+      opacity 0.28s var(--ux-ease),
+      transform 0.45s cubic-bezier(0.3, 1.1, 0.4, 1);
+  }
+
+  .lcm-shell.is-drawer-open .lcm-desktop-drawer-wrap {
+    flex: 0 0 388px;
+    width: 388px;
+    margin-left: 16px;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .lcm-desktop-drawer-wrap > .lcm-panel {
+    flex: 1 1 auto;
+    height: 100%;
+    max-height: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .lcm-shell.is-drawer-open .lcm-desktop-drawer-wrap {
+    flex: 0 0 412px;
+    width: 412px;
+  }
+}
+
+.lcm-panel {
+  border-radius: 20px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    -12px 18px 42px -24px var(--ux-shadow-strong);
+  color: var(--ux-ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.lcm-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s var(--ux-ease);
+}
+
+.lcm-mobile-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lcm-mobile-sheet {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 70;
+  width: min(400px, calc(100vw - 24px));
+  transform: translateX(calc(100% + 24px));
+  transition: transform 0.44s cubic-bezier(0.3, 1.1, 0.4, 1);
+}
+
+.lcm-mobile-sheet.is-open {
+  transform: none;
+}
+
+.lcm-nav-btn {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ux-ease), transform 0.25s var(--ux-spring);
+}
+
+.lcm-nav-btn:hover {
+  background: var(--ux-surface-3);
+}
+
+.lcm-nav-btn:active {
+  transform: scale(0.92);
+}
+
+@keyframes lcm-page-next {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lcm-page-prev {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lcm-page-enter-next {
+  animation: lcm-page-next 0.34s cubic-bezier(0.3, 1.1, 0.4, 1) both;
+}
+
+.lcm-page-enter-prev {
+  animation: lcm-page-prev 0.34s cubic-bezier(0.3, 1.1, 0.4, 1) both;
+}
+
+.lcm-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.lcm-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.lcm-ring circle {
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.lcm-ring .bg {
+  stroke: var(--ux-surface-3);
+}
+
+.lcm-ring .fg {
+  stroke: var(--ux-accent);
+  stroke-dasharray: 113.1;
+  stroke-dashoffset: calc(113.1 * (1 - var(--p, 0)));
+  transition:
+    stroke-dashoffset 0.7s var(--ux-spring),
+    stroke 0.35s var(--ux-ease);
+}
+
+.lcm-ring.is-all .fg {
+  stroke: var(--ux-mint);
+}
+
+.lcm-ring-num {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ux-ink-2);
+  transition: opacity 0.25s, transform 0.45s var(--ux-spring);
+}
+
+.lcm-ring-done {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ux-mint);
+  color: #ffffff;
+  transform: scale(0);
+  transition: transform 0.55s var(--ux-spring);
+}
+
+.lcm-ring.is-all .lcm-ring-num {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.lcm-ring.is-all .lcm-ring-done {
+  transform: none;
+}
+
+.lcm-chk {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentColor;
+  cursor: pointer;
+  transition: box-shadow 0.25s var(--ux-ease), transform 0.42s var(--ux-spring);
+}
+
+.lcm-chk::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #10b981, #059669);
+  transform: scale(0);
+  transition: transform 0.42s var(--ux-spring);
+}
+
+.lcm-chk svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lcm-chk path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  transition: stroke-dashoffset 0.34s var(--ux-ease);
+}
+
+.lcm-chk.is-checked {
+  box-shadow: none;
+}
+
+.lcm-chk.is-checked::before {
+  transform: scale(1);
+}
+
+.lcm-chk.is-checked path {
+  stroke-dashoffset: 0;
+  transition-delay: 0.1s;
+}
+
+.lcm-strike-text {
+  position: relative;
+  display: inline;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 54%;
+  background-repeat: no-repeat;
+  background-size: 0% 1.5px;
+  transition: background-size 0.42s var(--ux-ease), opacity 0.35s var(--ux-ease);
+}
+
+.lcm-strike-text.is-done {
+  background-size: 100% 1.5px;
+  opacity: 0.52;
+}
+
+.lcm-swatch-row {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px;
+}
+
+.lcm-swatch-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ux-ink);
+  pointer-events: none;
+  transition: transform 0.52s var(--ux-spring);
+}
+
+.lcm-swatch-btn {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--sw-c);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.14),
+    inset 0 5px 7px -4px rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: transform 0.38s var(--ux-spring);
+}
+
+.lcm-swatch-btn:hover {
+  transform: scale(1.12);
+}
+
+.lcm-live-note {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  transition: border-color 0.4s var(--ux-ease);
+}
+
+.lcm-liquid-wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  clip-path: inset(100% 0 0 0);
+  animation: lcm-liquid-rise 0.62s cubic-bezier(0.6, 0.05, 0.3, 1) forwards;
+}
+
+@keyframes lcm-liquid-rise {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.lcm-morph-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--ux-line-2);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ux-ease), transform 0.35s var(--ux-spring);
+}
+
+.lcm-morph-btn:hover {
+  background: var(--ux-surface-3);
+}
+
+.lcm-morph-icon {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ux-accent);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  transition:
+    transform 0.52s cubic-bezier(0.34, 1.7, 0.5, 1),
+    background-color 0.3s var(--ux-ease);
+}
+
+.lcm-morph-btn.is-open .lcm-morph-icon {
+  transform: rotate(135deg);
+  background: var(--ux-surface-3);
+  color: var(--ux-ink-2);
+}
+
+.lcm-morph-btn.is-saved .lcm-morph-icon {
+  transform: rotate(360deg);
+  background: var(--ux-mint);
+  color: #ffffff;
+}
+
+.lcm-sticker-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ux-ease), transform 0.35s var(--ux-spring);
+}
+
+.lcm-sticker-tile:hover {
+  background: var(--ux-surface-2);
+}
+
+.lcm-sticker-tile.is-active {
+  background: color-mix(in srgb, var(--stk-c) 14%, transparent);
+  border-color: color-mix(in srgb, var(--stk-c) 45%, transparent);
+}
+
+.lcm-sticker-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--stk-c) 16%, transparent);
+  color: var(--stk-c);
+  transition: transform 0.42s cubic-bezier(0.34, 1.8, 0.5, 1);
+}
+
+.lcm-sticker-tile:hover .lcm-sticker-badge,
+.lcm-sticker-tile.is-active .lcm-sticker-badge {
+  transform: scale(1.1) rotate(-6deg);
+}
+
+.lcm-note-card {
+  position: relative;
+  border-radius: 14px;
+  padding: 11px 12px 10px 15px;
+  border: 1px solid var(--note-border);
+  background: var(--note-bg);
+  color: var(--note-text);
+  box-shadow: 0 6px 16px -12px rgba(15, 23, 42, 0.25);
+  transition: transform 0.35s var(--ux-spring);
+}
+
+.lcm-note-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3.5px;
+  border-radius: 0 4px 4px 0;
+  background: var(--note-accent);
+}
+
+.lcm-cell-ribbon {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 5px 2px 6px;
+  border-radius: 6px;
+  border-left: 2.5px solid var(--note-accent);
+  background: color-mix(in srgb, var(--note-accent) 16%, var(--ux-surface));
+  color: var(--ux-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.lcm-cell-ribbon.is-dark {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.lcm-cell-ribbon.is-done {
+  opacity: 0.55;
+  text-decoration: line-through;
+}

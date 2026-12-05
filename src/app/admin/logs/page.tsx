@@ -98,6 +98,36 @@ const ACTION_META: Record<
     color: 'var(--ux-ink-2)',
     bg: 'var(--ux-surface-2)',
   },
+  EMPLOYEE_UPDATED: {
+    label: '직원/비자 관리',
+    group: 'OTHER',
+    color: 'var(--ux-accent)',
+    bg: 'var(--ux-accent-soft)',
+  },
+  ATTENDANCE_SAVED: {
+    label: '근태/출퇴근',
+    group: 'OTHER',
+    color: 'var(--ux-mint)',
+    bg: 'var(--ux-mint-soft)',
+  },
+  LEAVE_REQUESTED: {
+    label: '연차 신청',
+    group: 'OTHER',
+    color: 'var(--ux-warn)',
+    bg: 'var(--ux-warn-soft)',
+  },
+  LEAVE_REVIEWED: {
+    label: '연차 결재',
+    group: 'OTHER',
+    color: 'var(--ux-mint)',
+    bg: 'var(--ux-mint-soft)',
+  },
+  CALENDAR_MEMO: {
+    label: '캘린더 메모',
+    group: 'OTHER',
+    color: 'var(--ux-ink-2)',
+    bg: 'var(--ux-surface-2)',
+  },
 };
 
 function formatSecondTimestamp(iso: string): string {

@@ -12,9 +12,15 @@ import type {
   CurrencyCode,
   DailyCategoryMetric,
   DailyClosing,
+  Employee,
   PackingListMeta,
   Shipment,
 } from '@/types/balesync';
+import {
+  getExpiryStatus,
+  maskArcNumber,
+  type MonthlyPayrollRow,
+} from './hr-calc';
 import {
   DEFAULT_EXCHANGE_RATE_KRW,
   formatCurrency,
@@ -651,4 +657,208 @@ export async function exportKitaPackingListExcel({
   XLSX.utils.book_append_sheet(workbook, sheet, 'PACKING LIST');
   const safeInv = (meta.invoice_no || shipment.ship_date).replace(/[^a-zA-Z0-9_-]/g, '_');
   XLSX.writeFile(workbook, `PACKING_LIST_${safeInv}.xlsx`);
+}
+
+/**
+ * 5. 직원 명부 및 외국인 비자 만료 현황 엑셀 다운로드
+ */
+export async function exportEmployeesVisaExcel({
+  employees,
+  orgName = '온누리엘디 무역 (Onnuri LD Trading)',
+  refDate,
+  includeSensitive = false,
+}: {
+  employees: Employee[];
+  orgName?: string;
+  refDate: string;
+  includeSensitive?: boolean;
+}): Promise<void> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  const rows: (string | number)[][] = [
+    ['온누리엘디 무역 · 직원 및 외국인 비자 관리 현황표 (Employee & Visa Master)'],
+    ['업체명', orgName, '기준일', refDate, '인원', employees.length],
+    [],
+    [
+      '한글명',
+      '영문 여권명',
+      '국적',
+      '담당파트',
+      '직책',
+      '재직상태',
+      '입사일',
+      '휴대폰',
+      '거주지 주소',
+      '비자종류',
+      '외국인등록번호',
+      '여권번호',
+      '비자 만료일',
+      '만료 D-Day',
+      '여권 만료일',
+      '근로계약 만료일',
+      '비자 메모',
+    ],
+    ...employees.map((e) => {
+      const visa = getExpiryStatus(e.visa_expiry_date, refDate);
+      return [
+        e.name_ko,
+        e.name_en,
+        e.nationality,
+        e.department,
+        e.position,
+        e.status,
+        e.hire_date,
+        e.phone,
+        e.address,
+        e.is_foreigner ? e.visa_type : '내국인',
+        e.is_foreigner
+          ? includeSensitive
+            ? e.arc_number ?? ''
+            : maskArcNumber(e.arc_number)
+          : '',
+        e.is_foreigner ? e.passport_number ?? '' : '',
+        e.visa_expiry_date ?? '',
+        e.is_foreigner ? visa.badgeText : '-',
+        e.passport_expiry_date ?? '',
+        e.contract_expiry_date ?? '',
+        e.visa_note ?? '',
+      ];
+    }),
+  ];
+
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet['!cols'] = [
+    { wch: 14 },
+    { wch: 22 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 12 },
+    { wch: 10 },
+    { wch: 12 },
+    { wch: 16 },
+    { wch: 30 },
+    { wch: 10 },
+    { wch: 18 },
+    { wch: 14 },
+    { wch: 13 },
+    { wch: 14 },
+    { wch: 13 },
+    { wch: 13 },
+    { wch: 28 },
+  ];
+
+  XLSX.utils.book_append_sheet(workbook, sheet, '직원비자현황');
+  XLSX.writeFile(workbook, `BaleSync_직원비자현황_${refDate}.xlsx`);
+}
+
+/**
+ * 6. 월별 급여 자동 정산 대장 (은행명·계좌번호·예금주 포함) 엑셀 다운로드
+ */
+export async function exportMonthlyPayrollExcel({
+  month,
+  orgName = '온누리엘디 무역 (Onnuri LD Trading)',
+  rows,
+}: {
+  month: string;
+  orgName?: string;
+  rows: MonthlyPayrollRow[];
+}): Promise<void> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  const totalGross = rows.reduce((s, r) => s + r.grossPayKrw, 0);
+  const totalDed = rows.reduce((s, r) => s + r.deductionKrw, 0);
+  const totalNet = rows.reduce((s, r) => s + r.netPayKrw, 0);
+
+  const data: (string | number)[][] = [
+    [`온누리엘디 무역 · ${month} 월별 급여 정산 대장 (Monthly Payroll)`],
+    ['업체명', orgName, '정산월', month, '대상인원', rows.length],
+    [],
+    [
+      '직원명',
+      '영문명',
+      '급여형태',
+      '기준단가(₩)',
+      '출근일',
+      '유급연차',
+      '정규(h)',
+      '연장(h)',
+      '휴일(h)',
+      '기본급(₩)',
+      '연장수당(₩)',
+      '휴일수당(₩)',
+      '고정수당(₩)',
+      '공제액(₩)',
+      '실지급액(₩)',
+      '은행명',
+      '계좌번호',
+      '예금주',
+    ],
+    ...rows.map((r) => [
+      r.employee.name_ko,
+      r.employee.name_en,
+      r.employee.pay_type,
+      r.employee.base_pay_krw,
+      r.workDays,
+      r.paidLeaveDays,
+      r.regularHours,
+      r.overtimeHours,
+      r.holidayHours,
+      r.basePayKrw,
+      r.overtimePayKrw,
+      r.holidayPayKrw,
+      r.allowanceKrw,
+      r.deductionKrw,
+      r.netPayKrw,
+      r.employee.bank_name ?? '',
+      r.employee.bank_account ?? '',
+      r.employee.bank_holder || r.employee.name_ko,
+    ]),
+    [
+      '합계 (TOTAL)',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      rows.reduce((s, r) => s + r.basePayKrw, 0),
+      rows.reduce((s, r) => s + r.overtimePayKrw, 0),
+      rows.reduce((s, r) => s + r.holidayPayKrw, 0),
+      rows.reduce((s, r) => s + r.allowanceKrw, 0),
+      totalDed,
+      totalNet,
+      `총지급 ₩${totalGross.toLocaleString('en-US')}`,
+      '',
+      '',
+    ],
+  ];
+
+  const sheet = XLSX.utils.aoa_to_sheet(data);
+  sheet['!cols'] = [
+    { wch: 14 },
+    { wch: 20 },
+    { wch: 10 },
+    { wch: 13 },
+    { wch: 9 },
+    { wch: 9 },
+    { wch: 9 },
+    { wch: 9 },
+    { wch: 9 },
+    { wch: 14 },
+    { wch: 13 },
+    { wch: 13 },
+    { wch: 13 },
+    { wch: 13 },
+    { wch: 15 },
+    { wch: 14 },
+    { wch: 20 },
+    { wch: 18 },
+  ];
+
+  XLSX.utils.book_append_sheet(workbook, sheet, `${month} 급여대장`);
+  XLSX.writeFile(workbook, `BaleSync_급여대장_${month}.xlsx`);
 }

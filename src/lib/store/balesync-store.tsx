@@ -18,9 +18,14 @@ import {
 } from '@/constants/categories';
 import {
   createInitialDemoState,
+  createInitialSeedAttendance,
+  createInitialSeedCalendarMemos,
+  createInitialSeedEmployees,
+  createInitialSeedLeaves,
   DEFAULT_ORG_ID,
   DEFAULT_WORK_DATE,
 } from '@/data/seed-demo';
+import { computeWorkHours, LEAVE_TYPE_META } from '@/lib/utils/hr-calc';
 import {
   getSupabaseClient,
   isSupabaseConfigured,
@@ -28,15 +33,22 @@ import {
 import type {
   AdminRole,
   AssignedCategory,
+  AttendanceRecord,
   AuditLogEntry,
   BaleItem,
   BaleSyncStateSnapshot,
+  CalendarMemoColorKey,
+  CalendarMemoStickerKey,
+  CalendarStickyMemo,
   CategoryKo,
   ClosingStatus,
   ComputedItemStock,
   CurrencyCode,
   DailyCategoryMetric,
   DailyClosing,
+  Employee,
+  LeaveRecord,
+  LeaveType,
   PackingListMeta,
   PairedDevice,
   RealtimeFeedEvent,
@@ -65,6 +77,7 @@ import type {
 
 export const STORAGE_KEY = 'balesync-erp-state-v1';
 export const ADMIN_AUTH_STORAGE_KEY = 'balesync-admin-session-v1';
+export const STAFF_AUTH_STORAGE_KEY = 'balesync-staff-session-v1';
 export const BROADCAST_CHANNEL_NAME = 'balesync-realtime-v1';
 export const SUPABASE_REALTIME_CHANNEL = 'balesync-live';
 const HIGHLIGHT_DURATION_MS = 2600;
@@ -274,6 +287,104 @@ export interface BaleSyncContextValue {
 
   // 데모 초기화
   resetDemoData: () => void;
+
+  // 직원 셀프 포털(/staff) 인증 및 본인 정보 관리
+  staffEmployeeId: string | null;
+  isStaffAuthLoaded: boolean;
+  registerStaffAccount: (params: {
+    loginId: string;
+    password: string;
+    nameKo: string;
+    nameEn?: string;
+    nationality?: string;
+    isForeigner?: boolean;
+    phone?: string;
+    department?: string;
+  }) => { ok: boolean; employee?: Employee; error?: string };
+  loginStaff: (
+    loginId: string,
+    password: string
+  ) => { ok: boolean; employee?: Employee; error?: string };
+  logoutStaff: () => void;
+  updateOwnStaffProfile: (
+    employeeId: string,
+    patch: Partial<
+      Pick<
+        Employee,
+        | 'name_ko'
+        | 'name_en'
+        | 'photo_data_url'
+        | 'nationality'
+        | 'is_foreigner'
+        | 'phone'
+        | 'emergency_contact'
+        | 'address'
+        | 'visa_type'
+        | 'arc_number'
+        | 'passport_number'
+        | 'visa_expiry_date'
+        | 'passport_expiry_date'
+        | 'contract_expiry_date'
+        | 'visa_note'
+        | 'bank_name'
+        | 'bank_account'
+        | 'bank_holder'
+        | 'password'
+      >
+    >
+  ) => { ok: boolean; error?: string };
+
+  // 데스크 직원 · 비자 · 근태 · 연차 결재 액션
+  upsertEmployee: (
+    employee: Omit<Employee, 'id' | 'org_id' | 'created_at' | 'updated_at'> & {
+      id?: string;
+    }
+  ) => { ok: boolean; employee?: Employee; error?: string };
+  deleteEmployee: (employeeId: string) => void;
+  saveAttendanceRecord: (
+    params: Omit<AttendanceRecord, 'id' | 'updated_at'>
+  ) => AttendanceRecord;
+  bulkMarkAttendance: (params: {
+    workDate: string;
+    checkIn?: string;
+    checkOut?: string;
+    breakMinutes?: number;
+    isHolidayWork?: boolean;
+  }) => number;
+  requestLeave: (params: {
+    employeeId: string;
+    leaveDate: string;
+    leaveType: LeaveType;
+    reason: string;
+    requestedBy: 'STAFF_SELF' | 'ADMIN';
+  }) => { ok: boolean; leave?: LeaveRecord; error?: string };
+  reviewLeaveRequest: (
+    leaveId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    rejectReason?: string
+  ) => LeaveRecord | null;
+  deleteLeaveRecord: (leaveId: string) => void;
+
+  // '옷장정리' 이식 일정 캘린더 포스트잇 메모 액션
+  createCalendarMemo: (payload: {
+    dateKey: string;
+    color: CalendarMemoColorKey;
+    sticker: CalendarMemoStickerKey;
+    title: string;
+    content: string;
+    isPinned: boolean;
+    isPrivate?: boolean;
+  }) => CalendarStickyMemo;
+  updateCalendarMemo: (
+    id: string,
+    patch: Partial<
+      Pick<
+        CalendarStickyMemo,
+        'color' | 'sticker' | 'title' | 'content' | 'isPinned' | 'isDone' | 'isPrivate'
+      >
+    >
+  ) => CalendarStickyMemo | null;
+  deleteCalendarMemo: (id: string) => void;
 }
 
 const BaleSyncContext = createContext<BaleSyncContextValue | null>(null);
@@ -499,6 +610,10 @@ function normalizeClientSnapshot(
 
   const needsDeviceMigration = snapshot.devices.some((d) => !d.worker_name?.trim());
   const needsAuditMigration = !Array.isArray(snapshot.auditLogs);
+  const needsEmployeesMigration = !Array.isArray(snapshot.employees);
+  const needsAttendanceMigration = !Array.isArray(snapshot.attendanceRecords);
+  const needsLeaveMigration = !Array.isArray(snapshot.leaveRecords);
+  const needsCalendarMigration = !Array.isArray(snapshot.calendarMemos);
 
   if (
     nextName === snapshot.organization.name &&
@@ -507,7 +622,11 @@ function normalizeClientSnapshot(
     nextSellerEnName === snapshot.organization.seller_en_name &&
     nextSellerEnAddress === snapshot.organization.seller_en_address &&
     !needsDeviceMigration &&
-    !needsAuditMigration
+    !needsAuditMigration &&
+    !needsEmployeesMigration &&
+    !needsAttendanceMigration &&
+    !needsLeaveMigration &&
+    !needsCalendarMigration
   ) {
     return snapshot;
   }
@@ -530,6 +649,18 @@ function normalizeClientSnapshot(
         )
       : snapshot.devices,
     auditLogs: Array.isArray(snapshot.auditLogs) ? snapshot.auditLogs : [],
+    employees: needsEmployeesMigration
+      ? createInitialSeedEmployees()
+      : snapshot.employees,
+    attendanceRecords: needsAttendanceMigration
+      ? createInitialSeedAttendance()
+      : snapshot.attendanceRecords,
+    leaveRecords: needsLeaveMigration
+      ? createInitialSeedLeaves()
+      : snapshot.leaveRecords,
+    calendarMemos: needsCalendarMigration
+      ? createInitialSeedCalendarMemos()
+      : snapshot.calendarMemos,
   };
 }
 
@@ -562,6 +693,8 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   const [isAdminAuthLoaded, setIsAdminAuthLoaded] = useState<boolean>(false);
   const adminRoleRef = useRef<AdminRole | null>(null);
   adminRoleRef.current = adminRole;
+  const [staffEmployeeId, setStaffEmployeeId] = useState<string | null>(null);
+  const [isStaffAuthLoaded, setIsStaffAuthLoaded] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_WORK_DATE);
   const [currency, setCurrencyState] = useState<CurrencyCode>('USD');
   const [exchangeRateMeta, setExchangeRateMeta] = useState<ExchangeRateMeta>({
@@ -1024,10 +1157,15 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         setAdminRole(savedRole);
         adminRoleRef.current = savedRole;
       }
+      const savedStaffId = window.localStorage.getItem(STAFF_AUTH_STORAGE_KEY);
+      if (savedStaffId) {
+        setStaffEmployeeId(savedStaffId);
+      }
     } catch {
       // 스토리지 비활성 환경 폴백
     } finally {
       setIsAdminAuthLoaded(true);
+      setIsStaffAuthLoaded(true);
     }
 
     void refreshExchangeRate(false);
@@ -2815,6 +2953,825 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
     });
   }, [commitMutation]);
 
+  // -------------------------------------------------------------------------
+  // 직원 셀프 포털(/staff) 인증 · 인사 · 비자 · 근태 · 연차 승인 · 캘린더 메모
+  // -------------------------------------------------------------------------
+
+  const registerStaffAccount = useCallback(
+    (params: {
+      loginId: string;
+      password: string;
+      nameKo: string;
+      nameEn?: string;
+      nationality?: string;
+      isForeigner?: boolean;
+      phone?: string;
+      department?: string;
+    }): { ok: boolean; employee?: Employee; error?: string } => {
+      const cleanId = params.loginId.trim().toLowerCase();
+      const cleanPw = params.password.trim();
+      const cleanName = params.nameKo.trim();
+
+      if (!/^[a-z0-9._-]{3,24}$/.test(cleanId)) {
+        return {
+          ok: false,
+          error:
+            '아이디는 영문 소문자·숫자 3~24자로 입력해 주세요. (3-24 lowercase letters/numbers)',
+        };
+      }
+      if (cleanPw.length < 4) {
+        return {
+          ok: false,
+          error: '비밀번호는 4자 이상 입력해 주세요. (Password min 4 chars)',
+        };
+      }
+      if (!cleanName) {
+        return {
+          ok: false,
+          error: '이름을 입력해 주세요. (Name is required)',
+        };
+      }
+
+      return commitMutation<{
+        ok: boolean;
+        employee?: Employee;
+        error?: string;
+      }>((base) => {
+        const list = base.employees ?? [];
+        const dup = list.some(
+          (e) => (e.login_id ?? '').trim().toLowerCase() === cleanId
+        );
+        if (dup) {
+          return {
+            result: {
+              ok: false,
+              error: '이미 사용 중인 아이디입니다. (ID already exists)',
+            },
+          };
+        }
+
+        const nowIso = new Date().toISOString();
+        const today = new Date().toISOString().slice(0, 10);
+        const isForeign = params.isForeigner ?? true;
+
+        const created: Employee = {
+          id: generateEntityId('emp'),
+          org_id: base.organization.id,
+          login_id: cleanId,
+          password: cleanPw,
+          name_ko: cleanName,
+          name_en: (params.nameEn ?? '').trim() || cleanName.toUpperCase(),
+          photo_data_url: null,
+          nationality:
+            (params.nationality ?? '').trim() ||
+            (isForeign ? '외국인 (Foreign)' : '대한민국 (Korea)'),
+          is_foreigner: isForeign,
+          department: (params.department ?? '').trim() || '현장 작업팀 (Field)',
+          position: '작업자',
+          hire_date: today,
+          status: 'ACTIVE',
+          phone: (params.phone ?? '').trim(),
+          address: '',
+          visa_type: isForeign ? 'E-9' : 'NONE',
+          pay_type: 'HOURLY',
+          base_pay_krw: 10030,
+          overtime_multiplier: 1.5,
+          holiday_multiplier: 1.5,
+          monthly_allowance_krw: 0,
+          monthly_deduction_krw: 0,
+          annual_leave_total: 11,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        setStaffEmployeeId(created.id);
+        try {
+          window.localStorage.setItem(STAFF_AUTH_STORAGE_KEY, created.id);
+        } catch {
+          // 무시
+        }
+
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: 'FIELD',
+          actor_name: created.name_ko,
+          action: 'EMPLOYEE_UPDATED',
+          summary: `[직원 셀프 가입] ${created.name_ko} (ID: ${cleanId}) 신규 등록`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            employees: [created, ...list],
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: { ok: true, employee: created },
+        };
+      });
+    },
+    [commitMutation, selectedDate]
+  );
+
+  const loginStaff = useCallback(
+    (
+      loginId: string,
+      password: string
+    ): { ok: boolean; employee?: Employee; error?: string } => {
+      const cleanId = loginId.trim().toLowerCase();
+      const cleanPw = password.trim();
+      const list = stateRef.current.employees ?? [];
+      const matched = list.find(
+        (e) => (e.login_id ?? '').trim().toLowerCase() === cleanId
+      );
+      if (!matched) {
+        return {
+          ok: false,
+          error:
+            '등록되지 않은 직원 아이디입니다. 회원가입을 먼저 진행하세요. (Account not found)',
+        };
+      }
+      if (matched.status === 'RESIGNED') {
+        return {
+          ok: false,
+          error: '퇴사 처리된 계정입니다. 사무실에 문의하세요. (Resigned account)',
+        };
+      }
+      const expectedPw = (matched.password ?? '1234').trim();
+      if (cleanPw !== expectedPw) {
+        return {
+          ok: false,
+          error: '비밀번호가 일치하지 않습니다. (Incorrect password)',
+        };
+      }
+
+      setStaffEmployeeId(matched.id);
+      try {
+        window.localStorage.setItem(STAFF_AUTH_STORAGE_KEY, matched.id);
+      } catch {
+        // 무시
+      }
+      return { ok: true, employee: matched };
+    },
+    []
+  );
+
+  const logoutStaff = useCallback(() => {
+    setStaffEmployeeId(null);
+    try {
+      window.localStorage.removeItem(STAFF_AUTH_STORAGE_KEY);
+    } catch {
+      // 무시
+    }
+  }, []);
+
+  const updateOwnStaffProfile = useCallback(
+    (
+      employeeId: string,
+      patch: Partial<
+        Pick<
+          Employee,
+          | 'name_ko'
+          | 'name_en'
+          | 'photo_data_url'
+          | 'nationality'
+          | 'is_foreigner'
+          | 'phone'
+          | 'emergency_contact'
+          | 'address'
+          | 'visa_type'
+          | 'arc_number'
+          | 'passport_number'
+          | 'visa_expiry_date'
+          | 'passport_expiry_date'
+          | 'contract_expiry_date'
+          | 'visa_note'
+          | 'bank_name'
+          | 'bank_account'
+          | 'bank_holder'
+          | 'password'
+        >
+      >
+    ): { ok: boolean; error?: string } => {
+      return commitMutation<{ ok: boolean; error?: string }>((base) => {
+        const list = base.employees ?? [];
+        const existing = list.find((e) => e.id === employeeId);
+        if (!existing) {
+          return { result: { ok: false, error: '직원 정보를 찾을 수 없습니다.' } };
+        }
+
+        const nowIso = new Date().toISOString();
+        const updated: Employee = {
+          ...existing,
+          ...patch,
+          // 직원은 급여 단가·총 연차·재직 상태를 임의로 변경할 수 없도록 보호
+          pay_type: existing.pay_type,
+          base_pay_krw: existing.base_pay_krw,
+          annual_leave_total: existing.annual_leave_total,
+          status: existing.status,
+          updated_at: nowIso,
+        };
+
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: 'FIELD',
+          actor_name: updated.name_ko,
+          action: 'EMPLOYEE_UPDATED',
+          summary: `[직원 본인 정보 수정] ${updated.name_ko} 프로필/비자/계좌 업데이트`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            employees: list.map((e) => (e.id === employeeId ? updated : e)),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: { ok: true },
+        };
+      });
+    },
+    [commitMutation, selectedDate]
+  );
+
+  const upsertEmployee = useCallback(
+    (
+      payload: Omit<Employee, 'id' | 'org_id' | 'created_at' | 'updated_at'> & {
+        id?: string;
+      }
+    ): { ok: boolean; employee?: Employee; error?: string } => {
+      const cleanName = payload.name_ko.trim();
+      if (!cleanName) {
+        return { ok: false, error: '직원 이름(한글명)을 입력해 주세요.' };
+      }
+
+      const cleanLoginId = payload.login_id?.trim().toLowerCase() || undefined;
+
+      return commitMutation<{ ok: boolean; employee?: Employee; error?: string }>(
+        (base) => {
+          const list = base.employees ?? [];
+          if (cleanLoginId) {
+            const dup = list.some(
+              (e) =>
+                e.id !== payload.id &&
+                (e.login_id ?? '').trim().toLowerCase() === cleanLoginId
+            );
+            if (dup) {
+              return {
+                result: {
+                  ok: false,
+                  error: `이미 다른 직원이 사용 중인 로그인 아이디입니다: ${cleanLoginId}`,
+                },
+              };
+            }
+          }
+
+          const nowIso = new Date().toISOString();
+          const existing = payload.id
+            ? list.find((e) => e.id === payload.id)
+            : undefined;
+
+          const saved: Employee = existing
+            ? {
+                ...existing,
+                ...payload,
+                id: existing.id,
+                org_id: existing.org_id,
+                login_id: cleanLoginId,
+                password: payload.password?.trim() || existing.password || '1234',
+                name_ko: cleanName,
+                created_at: existing.created_at,
+                updated_at: nowIso,
+              }
+            : {
+                ...payload,
+                id: generateEntityId('emp'),
+                org_id: base.organization.id,
+                login_id: cleanLoginId,
+                password: payload.password?.trim() || '1234',
+                name_ko: cleanName,
+                created_at: nowIso,
+                updated_at: nowIso,
+              };
+
+          const adminActor = getAdminActor();
+          const auditEntry: AuditLogEntry = {
+            id: generateEntityId('audit'),
+            timestamp: nowIso,
+            work_date: selectedDate,
+            actor_type: adminActor.actor_type,
+            actor_name: adminActor.actor_name,
+            action: 'EMPLOYEE_UPDATED',
+            summary: existing
+              ? `[직원 정보 수정] ${saved.name_ko} (${saved.visa_type !== 'NONE' ? saved.visa_type : '내국인'})`
+              : `[신규 직원 등록] ${saved.name_ko} (${saved.nationality})`,
+          };
+
+          const nextEmployees = existing
+            ? list.map((e) => (e.id === existing.id ? saved : e))
+            : [saved, ...list];
+
+          return {
+            nextState: {
+              ...base,
+              employees: nextEmployees,
+              auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+            },
+            result: { ok: true, employee: saved },
+          };
+        }
+      );
+    },
+    [commitMutation, getAdminActor, selectedDate]
+  );
+
+  const deleteEmployee = useCallback(
+    (employeeId: string) => {
+      commitMutation((base) => {
+        const list = base.employees ?? [];
+        const target = list.find((e) => e.id === employeeId);
+        if (!target) return { result: undefined };
+
+        const nowIso = new Date().toISOString();
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'EMPLOYEE_UPDATED',
+          summary: `[직원 삭제] ${target.name_ko} 명부에서 삭제`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            employees: list.filter((e) => e.id !== employeeId),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: undefined,
+        };
+      });
+    },
+    [commitMutation, getAdminActor, selectedDate]
+  );
+
+  const saveAttendanceRecord = useCallback(
+    (params: Omit<AttendanceRecord, 'id' | 'updated_at'>): AttendanceRecord => {
+      return commitMutation<AttendanceRecord>((base) => {
+        const list = base.attendanceRecords ?? [];
+        const nowIso = new Date().toISOString();
+        const existing = list.find(
+          (r) =>
+            r.employee_id === params.employee_id &&
+            r.work_date === params.work_date
+        );
+
+        const saved: AttendanceRecord = existing
+          ? { ...existing, ...params, id: existing.id, updated_at: nowIso }
+          : { ...params, id: generateEntityId('att'), updated_at: nowIso };
+
+        const nextList = existing
+          ? list.map((r) => (r.id === existing.id ? saved : r))
+          : [saved, ...list];
+
+        const emp = (base.employees ?? []).find((e) => e.id === params.employee_id);
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: params.work_date,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'ATTENDANCE_SAVED',
+          summary: `[근태 저장] ${emp?.name_ko ?? params.employee_id} (${params.work_date}) ${params.status} · 정규 ${params.regular_hours}h / 연장 ${params.overtime_hours}h`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            attendanceRecords: nextList,
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: saved,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const bulkMarkAttendance = useCallback(
+    ({
+      workDate,
+      checkIn = '08:30',
+      checkOut = '17:30',
+      breakMinutes = 60,
+      isHolidayWork = false,
+    }: {
+      workDate: string;
+      checkIn?: string;
+      checkOut?: string;
+      breakMinutes?: number;
+      isHolidayWork?: boolean;
+    }): number => {
+      return commitMutation<number>((base) => {
+        const activeEmps = (base.employees ?? []).filter(
+          (e) => e.status === 'ACTIVE'
+        );
+        const existingList = base.attendanceRecords ?? [];
+        const nowIso = new Date().toISOString();
+        const hours = computeWorkHours(checkIn, checkOut, breakMinutes);
+        const nextList = [...existingList];
+        let createdCount = 0;
+
+        for (const emp of activeEmps) {
+          const already = nextList.find(
+            (r) => r.employee_id === emp.id && r.work_date === workDate
+          );
+          if (already) continue;
+
+          // 승인된 연차가 해당 날짜에 있으면 연차 상태를 유지
+          const approvedLeave = (base.leaveRecords ?? []).find(
+            (l) =>
+              l.employee_id === emp.id &&
+              l.leave_date === workDate &&
+              l.status === 'APPROVED'
+          );
+
+          if (approvedLeave && approvedLeave.leave_type === 'ANNUAL') {
+            nextList.unshift({
+              id: generateEntityId('att'),
+              employee_id: emp.id,
+              work_date: workDate,
+              status: 'ANNUAL_LEAVE',
+              check_in: '',
+              check_out: '',
+              break_minutes: 0,
+              regular_hours: 0,
+              overtime_hours: 0,
+              is_holiday_work: false,
+              note: approvedLeave.reason,
+              updated_at: nowIso,
+            });
+          } else {
+            nextList.unshift({
+              id: generateEntityId('att'),
+              employee_id: emp.id,
+              work_date: workDate,
+              status:
+                approvedLeave &&
+                (approvedLeave.leave_type === 'HALF_AM' ||
+                  approvedLeave.leave_type === 'HALF_PM')
+                  ? 'HALF_LEAVE'
+                  : 'PRESENT',
+              check_in: checkIn,
+              check_out: checkOut,
+              break_minutes: breakMinutes,
+              regular_hours:
+                approvedLeave &&
+                (approvedLeave.leave_type === 'HALF_AM' ||
+                  approvedLeave.leave_type === 'HALF_PM')
+                  ? 4
+                  : hours.regularHours,
+              overtime_hours:
+                approvedLeave &&
+                (approvedLeave.leave_type === 'HALF_AM' ||
+                  approvedLeave.leave_type === 'HALF_PM')
+                  ? 0
+                  : hours.overtimeHours,
+              is_holiday_work: isHolidayWork,
+              updated_at: nowIso,
+            });
+          }
+          createdCount += 1;
+        }
+
+        if (createdCount === 0) return { result: 0 };
+
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: workDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'ATTENDANCE_SAVED',
+          summary: `[전원 일괄 출근] ${workDate} 재직 직원 ${createdCount}명 (${checkIn}~${checkOut}) 등록`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            attendanceRecords: nextList,
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: createdCount,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const requestLeave = useCallback(
+    (params: {
+      employeeId: string;
+      leaveDate: string;
+      leaveType: LeaveType;
+      reason: string;
+      requestedBy: 'STAFF_SELF' | 'ADMIN';
+    }): { ok: boolean; leave?: LeaveRecord; error?: string } => {
+      if (!params.leaveDate) {
+        return { ok: false, error: '휴가 날짜를 선택해 주세요.' };
+      }
+
+      return commitMutation<{ ok: boolean; leave?: LeaveRecord; error?: string }>(
+        (base) => {
+          const emp = (base.employees ?? []).find(
+            (e) => e.id === params.employeeId
+          );
+          if (!emp) {
+            return {
+              result: { ok: false, error: '직원 정보를 찾을 수 없습니다.' },
+            };
+          }
+
+          const nowIso = new Date().toISOString();
+          const days = LEAVE_TYPE_META[params.leaveType]?.days ?? 1;
+          const isAdminDirect = params.requestedBy === 'ADMIN';
+          const adminActor = getAdminActor();
+
+          const created: LeaveRecord = {
+            id: generateEntityId('leave'),
+            employee_id: emp.id,
+            leave_date: params.leaveDate,
+            leave_type: params.leaveType,
+            days,
+            reason: params.reason.trim() || LEAVE_TYPE_META[params.leaveType].shortLabel,
+            status: isAdminDirect ? 'APPROVED' : 'PENDING',
+            requested_by: params.requestedBy,
+            reviewed_by: isAdminDirect ? adminActor.actor_name : null,
+            reviewed_at: isAdminDirect ? nowIso : null,
+            created_at: nowIso,
+          };
+
+          // 관리자가 직접 등록해 즉시 승인된 경우 해당 날짜 출근부에도 자동 반영
+          let nextAttendance = base.attendanceRecords ?? [];
+          if (isAdminDirect) {
+            const attStatus =
+              params.leaveType === 'HALF_AM' || params.leaveType === 'HALF_PM'
+                ? 'HALF_LEAVE'
+                : params.leaveType === 'ANNUAL'
+                  ? 'ANNUAL_LEAVE'
+                  : 'OFF';
+            const existsIdx = nextAttendance.findIndex(
+              (r) =>
+                r.employee_id === emp.id && r.work_date === params.leaveDate
+            );
+            const attRec: AttendanceRecord = {
+              id:
+                existsIdx >= 0
+                  ? nextAttendance[existsIdx].id
+                  : generateEntityId('att'),
+              employee_id: emp.id,
+              work_date: params.leaveDate,
+              status: attStatus,
+              check_in: attStatus === 'HALF_LEAVE' ? '13:30' : '',
+              check_out: attStatus === 'HALF_LEAVE' ? '17:30' : '',
+              break_minutes: 0,
+              regular_hours: attStatus === 'HALF_LEAVE' ? 4 : 0,
+              overtime_hours: 0,
+              is_holiday_work: false,
+              note: created.reason,
+              updated_at: nowIso,
+            };
+            nextAttendance =
+              existsIdx >= 0
+                ? nextAttendance.map((r, i) => (i === existsIdx ? attRec : r))
+                : [attRec, ...nextAttendance];
+          }
+
+          const auditEntry: AuditLogEntry = {
+            id: generateEntityId('audit'),
+            timestamp: nowIso,
+            work_date: params.leaveDate,
+            actor_type: isAdminDirect ? adminActor.actor_type : 'FIELD',
+            actor_name: isAdminDirect ? adminActor.actor_name : emp.name_ko,
+            action: 'LEAVE_REQUESTED',
+            summary: `[연차 ${isAdminDirect ? '직접등록/승인' : '모바일 신청'}] ${emp.name_ko} · ${params.leaveDate} ${LEAVE_TYPE_META[params.leaveType].shortLabel}`,
+            note: created.reason,
+          };
+
+          return {
+            nextState: {
+              ...base,
+              leaveRecords: [created, ...(base.leaveRecords ?? [])],
+              attendanceRecords: nextAttendance,
+              auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+            },
+            result: { ok: true, leave: created },
+          };
+        }
+      );
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const reviewLeaveRequest = useCallback(
+    (
+      leaveId: string,
+      decision: 'APPROVED' | 'REJECTED',
+      rejectReason?: string
+    ): LeaveRecord | null => {
+      return commitMutation<LeaveRecord | null>((base) => {
+        const list = base.leaveRecords ?? [];
+        const existing = list.find((l) => l.id === leaveId);
+        if (!existing) return { result: null };
+
+        const nowIso = new Date().toISOString();
+        const adminActor = getAdminActor();
+        const emp = (base.employees ?? []).find(
+          (e) => e.id === existing.employee_id
+        );
+
+        const updated: LeaveRecord = {
+          ...existing,
+          status: decision,
+          reviewed_by: adminActor.actor_name,
+          reviewed_at: nowIso,
+          reject_reason:
+            decision === 'REJECTED' ? rejectReason?.trim() || '사유 미기재' : null,
+        };
+
+        // 승인 시 해당 날짜 출근부에 연차/반차 자동 반영
+        let nextAttendance = base.attendanceRecords ?? [];
+        if (decision === 'APPROVED') {
+          const attStatus =
+            existing.leave_type === 'HALF_AM' || existing.leave_type === 'HALF_PM'
+              ? 'HALF_LEAVE'
+              : existing.leave_type === 'ANNUAL'
+                ? 'ANNUAL_LEAVE'
+                : 'OFF';
+          const existsIdx = nextAttendance.findIndex(
+            (r) =>
+              r.employee_id === existing.employee_id &&
+              r.work_date === existing.leave_date
+          );
+          const attRec: AttendanceRecord = {
+            id:
+              existsIdx >= 0
+                ? nextAttendance[existsIdx].id
+                : generateEntityId('att'),
+            employee_id: existing.employee_id,
+            work_date: existing.leave_date,
+            status: attStatus,
+            check_in: attStatus === 'HALF_LEAVE' ? '13:30' : '',
+            check_out: attStatus === 'HALF_LEAVE' ? '17:30' : '',
+            break_minutes: 0,
+            regular_hours: attStatus === 'HALF_LEAVE' ? 4 : 0,
+            overtime_hours: 0,
+            is_holiday_work: false,
+            note: `연차 승인: ${existing.reason}`,
+            updated_at: nowIso,
+          };
+          nextAttendance =
+            existsIdx >= 0
+              ? nextAttendance.map((r, i) => (i === existsIdx ? attRec : r))
+              : [attRec, ...nextAttendance];
+        }
+
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: existing.leave_date,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'LEAVE_REVIEWED',
+          summary: `[연차 ${decision === 'APPROVED' ? '승인' : '거부'}] ${emp?.name_ko ?? existing.employee_id} · ${existing.leave_date} ${LEAVE_TYPE_META[existing.leave_type].shortLabel}`,
+          note: updated.reject_reason ?? existing.reason,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            leaveRecords: list.map((l) => (l.id === leaveId ? updated : l)),
+            attendanceRecords: nextAttendance,
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: updated,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const deleteLeaveRecord = useCallback(
+    (leaveId: string) => {
+      commitMutation((base) => {
+        const list = base.leaveRecords ?? [];
+        if (!list.some((l) => l.id === leaveId)) return { result: undefined };
+        return {
+          nextState: {
+            ...base,
+            leaveRecords: list.filter((l) => l.id !== leaveId),
+          },
+          result: undefined,
+        };
+      });
+    },
+    [commitMutation]
+  );
+
+  const createCalendarMemo = useCallback(
+    (payload: {
+      dateKey: string;
+      color: CalendarMemoColorKey;
+      sticker: CalendarMemoStickerKey;
+      title: string;
+      content: string;
+      isPinned: boolean;
+      isPrivate?: boolean;
+    }): CalendarStickyMemo => {
+      return commitMutation<CalendarStickyMemo>((base) => {
+        const nowIso = new Date().toISOString();
+        const adminActor = getAdminActor();
+        const created: CalendarStickyMemo = {
+          id: generateEntityId('memo'),
+          dateKey: payload.dateKey,
+          color: payload.color,
+          sticker: payload.sticker,
+          title: payload.title.trim(),
+          content: payload.content.trim(),
+          isPinned: Boolean(payload.isPinned),
+          isDone: false,
+          isPrivate: Boolean(payload.isPrivate),
+          authorName: adminActor.actor_name,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            calendarMemos: [created, ...(base.calendarMemos ?? [])],
+          },
+          result: created,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const updateCalendarMemo = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<
+          CalendarStickyMemo,
+          'color' | 'sticker' | 'title' | 'content' | 'isPinned' | 'isDone' | 'isPrivate'
+        >
+      >
+    ): CalendarStickyMemo | null => {
+      return commitMutation<CalendarStickyMemo | null>((base) => {
+        const list = base.calendarMemos ?? [];
+        const existing = list.find((m) => m.id === id);
+        if (!existing) return { result: null };
+        const updated: CalendarStickyMemo = {
+          ...existing,
+          ...patch,
+          updatedAt: new Date().toISOString(),
+        };
+        return {
+          nextState: {
+            ...base,
+            calendarMemos: list.map((m) => (m.id === id ? updated : m)),
+          },
+          result: updated,
+        };
+      });
+    },
+    [commitMutation]
+  );
+
+  const deleteCalendarMemo = useCallback(
+    (id: string) => {
+      commitMutation((base) => {
+        const list = base.calendarMemos ?? [];
+        if (!list.some((m) => m.id === id)) return { result: undefined };
+        return {
+          nextState: {
+            ...base,
+            calendarMemos: list.filter((m) => m.id !== id),
+          },
+          result: undefined,
+        };
+      });
+    },
+    [commitMutation]
+  );
+
   const selectedComputedStocks = useMemo(
     () => getComputedStocks(selectedDate),
     [getComputedStocks, selectedDate]
@@ -2870,6 +3827,22 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       heartbeatDevice,
       revokeDevice,
       resetDemoData,
+      staffEmployeeId,
+      isStaffAuthLoaded,
+      registerStaffAccount,
+      loginStaff,
+      logoutStaff,
+      updateOwnStaffProfile,
+      upsertEmployee,
+      deleteEmployee,
+      saveAttendanceRecord,
+      bulkMarkAttendance,
+      requestLeave,
+      reviewLeaveRequest,
+      deleteLeaveRecord,
+      createCalendarMemo,
+      updateCalendarMemo,
+      deleteCalendarMemo,
     }),
     [
       state,
@@ -2917,6 +3890,22 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       heartbeatDevice,
       revokeDevice,
       resetDemoData,
+      staffEmployeeId,
+      isStaffAuthLoaded,
+      registerStaffAccount,
+      loginStaff,
+      logoutStaff,
+      updateOwnStaffProfile,
+      upsertEmployee,
+      deleteEmployee,
+      saveAttendanceRecord,
+      bulkMarkAttendance,
+      requestLeave,
+      reviewLeaveRequest,
+      deleteLeaveRecord,
+      createCalendarMemo,
+      updateCalendarMemo,
+      deleteCalendarMemo,
     ]
   );
 

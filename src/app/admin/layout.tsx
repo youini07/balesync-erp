@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import {
   Boxes,
   Calendar,
+  CalendarDays,
   ClipboardList,
   Columns2,
   Download,
@@ -20,12 +21,14 @@ import {
   Smartphone,
   Tags,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { LucianThemeToggle } from '@/components/lucian';
 import { AdminLoginGate } from '@/components/admin/auth/AdminLoginGate';
 import { AdminSettingsModal } from '@/components/admin/settings/AdminSettingsModal';
 import { useBaleSync } from '@/lib/store/balesync-store';
+import { getExpiryStatus } from '@/lib/utils/hr-calc';
 import type { CurrencyCode } from '@/types/balesync';
 
 /**
@@ -51,6 +54,8 @@ const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
   '/admin/items': { ko: '품목 및 단가표', en: 'Item & Price Master' },
   '/admin/devices': { ko: '현장 기기 페어링', en: 'Device Pairing' },
   '/admin/logs': { ko: '작업자별 입력 로그', en: 'Worker Audit Logs' },
+  '/admin/employees': { ko: '직원 · 비자 · 급여', en: 'Employees & Visa' },
+  '/admin/calendar': { ko: '일정 캘린더', en: 'Schedule Calendar' },
 };
 
 export default function AdminLayout({
@@ -103,6 +108,16 @@ export default function AdminLayout({
     const pressDiff = todayProdBales - dailyClosing.press_total_bales;
     const activeDevices = state.devices.filter((d) => d.is_active);
     const onlineDevices = activeDevices.filter((d) => d.is_paired).length;
+    const employees = state.employees ?? [];
+    const activeEmployees = employees.filter((e) => e.status === 'ACTIVE');
+    const visaUrgentCount = activeEmployees.filter((e) => {
+      if (!e.is_foreigner) return false;
+      const st = getExpiryStatus(e.visa_expiry_date, selectedDate);
+      return st.urgency === 'EXPIRED' || st.urgency === 'URGENT_30';
+    }).length;
+    const pendingLeaveCount = (state.leaveRecords ?? []).filter(
+      (l) => l.status === 'PENDING'
+    ).length;
     return {
       todayProdBales,
       pressDiff,
@@ -112,13 +127,20 @@ export default function AdminLayout({
       onlineDevices,
       totalActiveDevices: activeDevices.length,
       auditLogCount: (state.auditLogs ?? []).length,
+      activeEmployeeCount: activeEmployees.length,
+      hrAlertCount: visaUrgentCount + pendingLeaveCount,
+      calendarMemoCount: (state.calendarMemos ?? []).length,
     };
   }, [
     dailyClosing.press_total_bales,
     selectedComputedStocks,
+    selectedDate,
     state.auditLogs,
+    state.calendarMemos,
     state.devices,
+    state.employees,
     state.items,
+    state.leaveRecords,
     state.shipments.length,
   ]);
 
@@ -169,6 +191,24 @@ export default function AdminLayout({
         en: 'Worker Audit Logs',
         icon: ClipboardList,
         countText: `${navStats.auditLogCount}`,
+      },
+      {
+        href: '/admin/employees',
+        ko: '직원 · 비자 · 급여',
+        en: 'Employees & Visa',
+        icon: Users,
+        countText:
+          navStats.hrAlertCount > 0
+            ? `!${navStats.hrAlertCount}`
+            : `${navStats.activeEmployeeCount}`,
+        alert: navStats.hrAlertCount > 0,
+      },
+      {
+        href: '/admin/calendar',
+        ko: '일정 캘린더',
+        en: 'Schedule Calendar',
+        icon: CalendarDays,
+        countText: `${navStats.calendarMemoCount}`,
       },
     ],
     [navStats]

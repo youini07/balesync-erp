@@ -47,6 +47,13 @@ export function AdminLoginGate() {
     >
       <div className="fixed top-4 right-4 flex items-center gap-2">
         <Link
+          href="/staff"
+          className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs"
+        >
+          <UserCheck className="w-3.5 h-3.5" />
+          <span>직원 포털 (/staff)</span>
+        </Link>
+        <Link
           href="/field"
           className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs"
         >

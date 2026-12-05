@@ -37,7 +37,164 @@ export type AuditActionType =
   | 'SHIPMENT_DELETE'
   | 'ITEM_UPDATE'
   | 'DEVICE_PAIRED'
-  | 'DEVICE_UPDATED';
+  | 'DEVICE_UPDATED'
+  | 'EMPLOYEE_UPDATED'
+  | 'ATTENDANCE_SAVED'
+  | 'LEAVE_REQUESTED'
+  | 'LEAVE_REVIEWED'
+  | 'CALENDAR_MEMO';
+
+export type VisaType =
+  | 'NONE'
+  | 'E-9'
+  | 'H-2'
+  | 'F-4'
+  | 'F-2'
+  | 'F-5'
+  | 'F-6'
+  | 'D-2'
+  | 'D-4'
+  | 'OTHER';
+
+export type EmploymentStatus = 'ACTIVE' | 'ON_LEAVE' | 'RESIGNED';
+
+export type PayType = 'HOURLY' | 'DAILY' | 'MONTHLY';
+
+export type AttendanceStatus =
+  | 'PRESENT'
+  | 'LATE'
+  | 'ABSENT'
+  | 'ANNUAL_LEAVE'
+  | 'HALF_LEAVE'
+  | 'OFF';
+
+export type LeaveType = 'ANNUAL' | 'HALF_AM' | 'HALF_PM' | 'SICK' | 'UNPAID';
+
+export type LeaveApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type CalendarMemoColorKey =
+  | 'butter'
+  | 'sage'
+  | 'coral'
+  | 'lavender'
+  | 'sky'
+  | 'midnight';
+
+export type CalendarMemoStickerKey =
+  | 'pin'
+  | 'star'
+  | 'truck'
+  | 'phone'
+  | 'alert'
+  | 'box'
+  | 'wallet'
+  | 'wrench'
+  | 'megaphone'
+  | 'calendar'
+  | 'weather'
+  | 'coffee'
+  | 'gift'
+  | 'heart'
+  | 'check'
+  | 'sparkles';
+
+/** 8. employees (직원 인사·외국인 비자·급여·계좌·셀프 로그인 계정) */
+export interface Employee {
+  id: string;
+  org_id: string;
+  /** 직원 셀프 포털(/staff) 로그인 아이디 (소문자 정규화, 고유값) */
+  login_id?: string;
+  /** 직원 셀프 포털(/staff) 비밀번호 (초기 기본값 '1234', 직원 가입 시 직접 지정) */
+  password?: string;
+  name_ko: string;
+  /** 여권 영문 성명 */
+  name_en: string;
+  /** 증명사진 Data URL (클라이언트 Canvas 320x320 JPEG 자동 압축) */
+  photo_data_url?: string | null;
+  nationality: string;
+  is_foreigner: boolean;
+  department: string;
+  position: string;
+  hire_date: string;
+  status: EmploymentStatus;
+  phone: string;
+  emergency_contact?: string;
+  address: string;
+  /** 외국인 비자 정보 */
+  visa_type: VisaType;
+  /** 외국인등록번호 (ARC No. - 목록 자동 마스킹) */
+  arc_number?: string;
+  passport_number?: string;
+  visa_expiry_date?: string;
+  passport_expiry_date?: string;
+  contract_expiry_date?: string;
+  visa_note?: string;
+  /** 급여 조건 및 급여 계좌 (사장님 OWNER 전용 보호) */
+  pay_type: PayType;
+  /** 시급 / 일당 / 월급 기준액 (KRW) */
+  base_pay_krw: number;
+  overtime_multiplier: number;
+  holiday_multiplier: number;
+  monthly_allowance_krw: number;
+  monthly_deduction_krw: number;
+  bank_name?: string;
+  bank_account?: string;
+  bank_holder?: string;
+  /** 연간 총 부여 연차 일수 */
+  annual_leave_total: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 9. attendance_records (일별 출퇴근·근무시간·연장근무 체크) */
+export interface AttendanceRecord {
+  id: string;
+  employee_id: string;
+  work_date: string;
+  status: AttendanceStatus;
+  check_in: string; // 'HH:mm'
+  check_out: string; // 'HH:mm'
+  break_minutes: number;
+  regular_hours: number;
+  overtime_hours: number;
+  is_holiday_work: boolean;
+  note?: string;
+  updated_at: string;
+}
+
+/** 10. leave_records (연차·반차·병가 신청 및 데스크 승인/거부 이력) */
+export interface LeaveRecord {
+  id: string;
+  employee_id: string;
+  leave_date: string;
+  leave_type: LeaveType;
+  /** 연차 차감 일수 (ANNUAL=1, HALF_AM/PM=0.5, SICK/UNPAID=0) */
+  days: number;
+  reason: string;
+  status: LeaveApprovalStatus;
+  requested_by: 'STAFF_SELF' | 'ADMIN';
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  reject_reason?: string | null;
+  created_at: string;
+}
+
+/** 11. calendar_memos ('옷장정리' 이식 Lucian 포스트잇 캘린더 메모) */
+export interface CalendarStickyMemo {
+  id: string;
+  dateKey: string;
+  color: CalendarMemoColorKey;
+  sticker: CalendarMemoStickerKey;
+  title: string;
+  content: string;
+  isPinned: boolean;
+  isDone: boolean;
+  /** 사장님 전용 나만보기 (true 시 직원 앱 /staff 캘린더에 표시되지 않음) */
+  isPrivate?: boolean;
+  authorName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 /** KITA 표준 영문 PACKING LIST (18개 공식 항목) 확장 메타 정보 */
 export interface PackingListMeta {
@@ -250,6 +407,14 @@ export interface BaleSyncStateSnapshot {
   recentEvents: RealtimeFeedEvent[];
   /** 초단위 작업자/기기별 영구 감사 로그 (최대 5,000건 슬라이딩 보관) */
   auditLogs?: AuditLogEntry[];
+  /** 직원 인사·외국인 비자·급여 마스터 */
+  employees?: Employee[];
+  /** 일별 출퇴근·근무시간 체크 기록 */
+  attendanceRecords?: AttendanceRecord[];
+  /** 연차·반차·휴가 신청 및 승인/거부 기록 */
+  leaveRecords?: LeaveRecord[];
+  /** 일정 캘린더 포스트잇 메모 ('옷장정리' Lucian 캘린더 이식) */
+  calendarMemos?: CalendarStickyMemo[];
 }
 
 /** 품목별 실시간 계산 뷰 모델 */
