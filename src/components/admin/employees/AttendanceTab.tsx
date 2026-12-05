@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { CalendarCheck2, Check, Clock, Sparkles } from 'lucide-react';
+import { CalendarCheck2, Check, CheckCheck, Clock } from 'lucide-react';
 import { computeWorkHours } from '@/lib/utils/hr-calc';
 import { getKoreanHolidayInfo } from '@/lib/utils/korean-holidays';
 import type {
@@ -187,9 +187,9 @@ export function AttendanceTab({
         <button
           type="button"
           onClick={handleBulk}
-          className="lx-btn-primary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer"
+          className="lx-btn-primary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          <CheckCheck className="w-3.5 h-3.5" />
           <span>전원 정상출근 일괄입력 (08:30~17:30)</span>
         </button>
       </div>

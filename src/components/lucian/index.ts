@@ -77,6 +77,11 @@ export {
   type LucianRadarDeviceNode,
 } from './LucianDeviceRadar';
 
+export {
+  LucianPayTypePicker,
+  type LucianPayTypePickerProps,
+} from './LucianPayTypePicker';
+
 export interface LucianPortedElementMeta {
   id: string;
   titleKo: string;
@@ -206,5 +211,23 @@ export const LUCIAN_PORTED_ELEMENTS: readonly LucianPortedElementMeta[] = [
     adaptationSummary:
       '현장 등록 기기(Online/Pending PIN/Revoked) 실시간 레이더 스윕 시각화 및 노드 클릭 시 QR/PIN 스포트라이트·기기 카드 포커스 연동',
     url: 'https://lucianlabs.dev/uxui-prompt/#186',
+  },
+  {
+    id: '015',
+    titleKo: '요금제 라디오 카드',
+    component: 'LucianPayTypePicker',
+    usedIn: ['/admin/employees'],
+    adaptationSummary:
+      '직원 시급제·월급제·일당제 급여 계산 방식 선택기로 적응, 슬라이딩 테두리 프레임 및 스프링 내부 점 모션 보존',
+    url: 'https://lucianlabs.dev/uxui-prompt/#015',
+  },
+  {
+    id: '417',
+    titleKo: '접히는 사이드바',
+    component: 'AdminLayout',
+    usedIn: ['/admin/*'],
+    adaptationSummary:
+      '온누리엘디 무역 PC 관제 사이드바에 스프링 슬라이딩 선택 배경 및 데스크톱 레일 접기 모션 적용',
+    url: 'https://lucianlabs.dev/uxui-prompt/#417',
   },
 ] as const;

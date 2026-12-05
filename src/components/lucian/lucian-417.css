@@ -1,0 +1,128 @@
+/* Lucian UX/UI Prompt #417 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#417 */
+/* 온누리엘디 무역 ERP 사이드바 — 스프링 슬라이딩 선택 배경 및 레일 접기 모션 보존 */
+.u417-sb {
+  position: relative;
+  width: 244px;
+  transition: width 0.55s cubic-bezier(0.3, 1.25, 0.45, 1);
+}
+
+.u417-sb.is-rail {
+  width: 68px;
+}
+
+.u417-lb {
+  white-space: nowrap;
+  overflow: hidden;
+  transition:
+    opacity 0.24s var(--ux-ease) 0.08s,
+    transform 0.36s var(--ux-ease) 0.06s;
+}
+
+.u417-sb.is-rail .u417-lb {
+  opacity: 0;
+  width: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition:
+    opacity 0.12s var(--ux-ease),
+    transform 0.18s var(--ux-ease);
+}
+
+.u417-nav-wrap {
+  position: relative;
+}
+
+.u417-pl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  border-radius: 9px;
+  background: var(--ux-accent-soft);
+  box-shadow: inset 2.5px 0 0 var(--ux-accent);
+  pointer-events: none;
+  transform: translateY(var(--py, 0px));
+  transition:
+    transform 0.52s cubic-bezier(0.3, 1.4, 0.5, 1),
+    height 0.3s var(--ux-ease),
+    opacity 0.2s var(--ux-ease);
+}
+
+.u417-it {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: var(--ux-ink-2);
+  text-decoration: none;
+  transition: color 0.16s var(--ux-ease);
+}
+
+.u417-it:hover {
+  color: var(--ux-ink);
+}
+
+.u417-it[aria-current='page'] {
+  color: var(--ux-ink);
+}
+
+.u417-it svg {
+  transition:
+    transform 0.42s var(--ux-spring),
+    color 0.18s var(--ux-ease);
+}
+
+.u417-it:active svg {
+  transform: scale(0.86);
+}
+
+.u417-tg {
+  position: absolute;
+  right: -12px;
+  top: 16px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line-2),
+    0 2px 6px -2px var(--ux-shadow-strong);
+  color: var(--ux-ink-2);
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1),
+    color 0.18s var(--ux-ease);
+}
+
+.u417-tg:hover {
+  color: var(--ux-ink);
+  transform: scale(1.1);
+}
+
+.u417-tg svg {
+  transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.u417-sb.is-rail .u417-tg svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u417-sb,
+  .u417-lb,
+  .u417-pl,
+  .u417-it svg,
+  .u417-tg,
+  .u417-tg svg {
+    transition: none !important;
+  }
+}

@@ -19,6 +19,7 @@ import {
   UserPlus,
   UserRound,
 } from 'lucide-react';
+import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import { LucianThemeToggle } from '@/components/lucian';
 import { BaleSyncCalendarView } from '@/components/calendar/BaleSyncCalendarView';
 import { useBaleSync } from '@/lib/store/balesync-store';
@@ -183,13 +184,24 @@ export default function StaffSelfPortalPage() {
         </div>
 
         <div className="lx-card w-full max-w-md p-6 space-y-5">
-          <div className="space-y-1">
-            <div className="text-base font-extrabold">
-              온누리엘디 무역 · 직원 셀프 포털
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <OnnuriBrandMark size="md" />
+              <div className="min-w-0">
+                <div className="text-base font-extrabold tracking-tight truncate">
+                  온누리엘디 무역
+                </div>
+                <p className="text-[11px] truncate" style={{ color: 'var(--ux-ink-3)' }}>
+                  직원 전용 모바일 포털 (Onnuri LD Staff)
+                </p>
+              </div>
             </div>
-            <p className="text-xs" style={{ color: 'var(--ux-ink-3)' }}>
-              Employee Self-Service Portal (Profile · Work Hours · Leave Request)
-            </p>
+            <span
+              className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded border shrink-0"
+              style={{ borderColor: 'var(--ux-line-2)', color: 'var(--ux-ink-3)' }}
+            >
+              STAFF
+            </span>
           </div>
 
           <div
@@ -435,9 +447,17 @@ export default function StaffSelfPortalPage() {
             )}
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-extrabold truncate">{me.name_ko}</div>
+            <div className="text-sm font-bold truncate">
+              {me.name_ko}
+              <span
+                className="ml-1.5 text-[10.5px] font-medium"
+                style={{ color: 'var(--ux-ink-3)' }}
+              >
+                온누리엘디
+              </span>
+            </div>
             <div className="text-[10.5px] truncate" style={{ color: 'var(--ux-ink-3)' }}>
-              {me.department} · ID: {me.login_id}
+              {me.department} · @{me.login_id}
             </div>
           </div>
         </div>

@@ -18,6 +18,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import { BaleCounterCard } from '@/components/field/BaleCounterCard';
 import {
   clearStoredDeviceToken,
@@ -400,10 +401,7 @@ export default function FieldWorkPage() {
       >
         <div className="h-12 px-3 max-w-4xl mx-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ background: 'var(--ux-mint)' }}
-            />
+            <OnnuriBrandMark size="sm" />
             <span className="text-sm font-bold truncate">
               {activeDevice.worker_name?.trim()
                 ? `${activeDevice.worker_name} · ${activeDevice.device_name}`

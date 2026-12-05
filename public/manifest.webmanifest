@@ -1,12 +1,12 @@
 {
-  "name": "BaleSync Field — 현장 베일 카운터 (Field Counter)",
-  "short_name": "BaleSync Field",
-  "description": "헌옷 베일 수출 공장 현장 작업자용 실시간 품목 카운트 및 쓰레기 계근 PWA",
-  "start_url": "/field",
+  "name": "온누리엘디 무역 — 전용 ERP · 현장 앱 (Onnuri LD)",
+  "short_name": "온누리엘디",
+  "description": "온누리엘디 무역(Onnuri LD Trading) 전용 수출 재고·생산·선적·일정·인사 통합 시스템",
+  "start_url": "/admin/calendar",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0F172A",
+  "background_color": "#090C12",
   "theme_color": "#0F172A",
   "icons": [
     {

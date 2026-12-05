@@ -3,7 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, ArrowRight, Boxes, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import {
   clearStoredDeviceToken,
   readStoredDeviceToken,
@@ -124,25 +125,22 @@ function FieldPairContent() {
     >
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span
-            className="w-8 h-8 rounded-[10px] flex items-center justify-center text-white"
-            style={{ background: 'var(--ux-accent)' }}
-          >
-            <Boxes className="w-4 h-4" />
-          </span>
+          <OnnuriBrandMark size="md" />
           <div>
-            <div className="text-sm font-bold leading-none">BaleSync Field</div>
+            <div className="text-sm font-extrabold tracking-tight leading-none">
+              온누리엘디 무역
+            </div>
             <div
-              className="text-[11px] mt-1 leading-none"
+              className="text-[10.5px] mt-1 leading-none"
               style={{ color: 'var(--ux-ink-3)' }}
             >
-              현장 기기 연결 (Device Pairing)
+              현장 기기 연결 (Onnuri LD Field)
             </div>
           </div>
         </div>
 
         <Link href="/admin/devices" className="lx-btn-ghost text-xs px-3 py-1.5">
-          PC 관리
+          사무실 관리
         </Link>
       </header>
 

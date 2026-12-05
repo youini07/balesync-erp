@@ -1,13 +1,13 @@
 'use client';
 
-import React from 'react';
-import { CalendarDays, Lock, StickyNote } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Lock, Ship, StickyNote, Users } from 'lucide-react';
 import { BaleSyncCalendarView } from '@/components/calendar/BaleSyncCalendarView';
 import { useBaleSync } from '@/lib/store/balesync-store';
 
 /**
- * 8. 일정 캘린더 & 포스트잇 메모 스튜디오 (/admin/calendar)
- * - '옷장정리' Lucian 포스트잇 캘린더 1:1 이식 + 연차/컨테이너/비자 만료일 연동
+ * 1. 일정 캘린더 & 포스트잇 메모 스튜디오 (/admin/calendar)
+ * - 최상단 메인 화면: 중복 소개 배너를 제거하고 캘린더 본문에 시선이 바로 집중되도록 구성했습니다.
  */
 export default function AdminCalendarPage() {
   const {
@@ -20,51 +20,66 @@ export default function AdminCalendarPage() {
   } = useBaleSync();
 
   const isOwner = adminRole === 'OWNER';
-  const memos = state.calendarMemos ?? [];
-  const privateCount = memos.filter((m) => m.isPrivate).length;
+  const memos = useMemo(() => state.calendarMemos ?? [], [state.calendarMemos]);
+  const privateCount = useMemo(
+    () => memos.filter((m) => m.isPrivate).length,
+    [memos]
+  );
+  const pendingLeaves = useMemo(
+    () => (state.leaveRecords ?? []).filter((l) => l.status === 'PENDING').length,
+    [state.leaveRecords]
+  );
 
   return (
-    <div className="space-y-4">
-      <section className="lx-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-            style={{
-              background: 'var(--ux-accent-soft)',
-              color: 'var(--ux-accent)',
-            }}
-          >
-            <CalendarDays className="w-4 h-4" />
-          </span>
-          <div>
-            <h2 className="text-sm font-bold">
-              온누리엘디 무역 일정 캘린더 &amp; 포스트잇 메모 (Schedule Calendar)
-            </h2>
-            <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-              날짜를 클릭하면 우측에서 6색 포스트잇·16종 스티커 메모를 작성할 수 있으며, 직원 연차·컨테이너 출고·비자 만료일이 자동 표시됩니다.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1 font-semibold">
+    <div className="space-y-3">
+      {/* 1줄 미니멀 요약 스트립 (중복 제목 배너 제거) */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs"
+        style={{ color: 'var(--ux-ink-2)' }}
+      >
+        <div className="flex flex-wrap items-center gap-4 tabular-nums">
+          <span className="inline-flex items-center gap-1.5 font-medium">
             <StickyNote className="w-3.5 h-3.5" style={{ color: 'var(--ux-warn)' }} />
-            전체 메모 {memos.length}개
+            <span>포스트잇 메모</span>
+            <strong className="font-mono" style={{ color: 'var(--ux-ink)' }}>
+              {memos.length}
+            </strong>
           </span>
-          {isOwner && privateCount > 0 && (
+
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <Ship className="w-3.5 h-3.5" style={{ color: 'var(--ux-accent)' }} />
+            <span>선적 일정</span>
+            <strong className="font-mono" style={{ color: 'var(--ux-ink)' }}>
+              {state.shipments.length}
+            </strong>
+          </span>
+
+          {pendingLeaves > 0 && (
             <span
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold"
-              style={{
-                background: 'var(--ux-warn-soft)',
-                color: 'var(--ux-warn)',
-              }}
+              className="inline-flex items-center gap-1.5 font-semibold"
+              style={{ color: 'var(--ux-warn)' }}
             >
-              <Lock className="w-3 h-3" />
-              나만보기 {privateCount}개 (직원 비공개)
+              <Users className="w-3.5 h-3.5" />
+              <span>연차 결재 대기 {pendingLeaves}건</span>
             </span>
           )}
         </div>
-      </section>
+
+        <div className="flex items-center gap-2.5 text-[11px]">
+          {isOwner && privateCount > 0 && (
+            <span
+              className="inline-flex items-center gap-1 font-semibold"
+              style={{ color: 'var(--ux-warn)' }}
+            >
+              <Lock className="w-3 h-3" />
+              <span>나만보기 {privateCount}</span>
+            </span>
+          )}
+          <span style={{ color: 'var(--ux-ink-3)' }}>
+            날짜 클릭 시 우측 포스트잇 메모 드로어가 열립니다
+          </span>
+        </div>
+      </div>
 
       <BaleSyncCalendarView
         memos={isOwner ? memos : memos.filter((m) => !m.isPrivate)}

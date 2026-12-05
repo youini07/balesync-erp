@@ -19,6 +19,7 @@ import {
   recommendAnnualLeaveDays,
   VISA_TYPE_OPTIONS,
 } from '@/lib/utils/hr-calc';
+import { LucianPayTypePicker } from '@/components/lucian';
 import type {
   Employee,
   EmploymentStatus,
@@ -77,6 +78,7 @@ export function EmployeeProfileModal({
   // 급여 · 계좌 · 연차
   const [payType, setPayType] = useState<PayType>('HOURLY');
   const [basePayKrw, setBasePayKrw] = useState('10030');
+  const [includeWeeklyHoliday, setIncludeWeeklyHoliday] = useState(false);
   const [otMult, setOtMult] = useState('1.5');
   const [holMult, setHolMult] = useState('1.5');
   const [allowanceKrw, setAllowanceKrw] = useState('0');
@@ -120,6 +122,7 @@ export function EmployeeProfileModal({
       setVisaNote(editingEmployee.visa_note ?? '');
       setPayType(editingEmployee.pay_type);
       setBasePayKrw(String(editingEmployee.base_pay_krw));
+      setIncludeWeeklyHoliday(Boolean(editingEmployee.include_weekly_holiday_pay));
       setOtMult(String(editingEmployee.overtime_multiplier || 1.5));
       setHolMult(String(editingEmployee.holiday_multiplier || 1.5));
       setAllowanceKrw(String(editingEmployee.monthly_allowance_krw || 0));
@@ -153,6 +156,7 @@ export function EmployeeProfileModal({
       setVisaNote('');
       setPayType('HOURLY');
       setBasePayKrw('10030');
+      setIncludeWeeklyHoliday(false);
       setOtMult('1.5');
       setHolMult('1.5');
       setAllowanceKrw('0');
@@ -211,6 +215,9 @@ export function EmployeeProfileModal({
       base_pay_krw: isOwner
         ? Math.max(0, Math.round(Number(basePayKrw) || 0))
         : (editingEmployee?.base_pay_krw ?? 10030),
+      include_weekly_holiday_pay: isOwner
+        ? payType === 'HOURLY' && includeWeeklyHoliday
+        : Boolean(editingEmployee?.include_weekly_holiday_pay),
       overtime_multiplier: isOwner
         ? Math.max(1, Number(otMult) || 1.5)
         : (editingEmployee?.overtime_multiplier ?? 1.5),
@@ -598,131 +605,289 @@ export function EmployeeProfileModal({
                 )}
               </div>
 
-              {isOwner && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div className="space-y-1">
-                    <label className="font-bold">급여 형태 (Pay Type)</label>
-                    <select
-                      value={payType}
-                      onChange={(e) => setPayType(e.target.value as PayType)}
-                      className="lx-input w-full h-8 px-2.5 font-semibold"
-                    >
-                      <option value="HOURLY">시급제 (Hourly)</option>
-                      <option value="DAILY">일당제 (Daily)</option>
-                      <option value="MONTHLY">월급제 (Monthly)</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-bold">
-                      기준 급여액 (KRW ·{' '}
-                      {payType === 'HOURLY'
-                        ? '시급'
-                        : payType === 'DAILY'
-                          ? '일당'
-                          : '월급'}
+              {isOwner && (() => {
+                const parsedBase = Math.max(0, Number(basePayKrw) || 0);
+                const parsedOt = Math.max(1, Number(otMult) || 1.5);
+
+                // 급여 방식 전환 시 단위 오입력(예: 시급 10,030이 월급으로 저장) 방지용 스마트 환산
+                const handleSwitchPayType = (nextType: PayType) => {
+                  setPayType(nextType);
+                  if (nextType === 'HOURLY' && parsedBase > 100000) {
+                    const converted = Math.max(10030, Math.round(parsedBase / 209));
+                    setBasePayKrw(String(converted));
+                  } else if (nextType === 'MONTHLY' && parsedBase < 500000) {
+                    const converted = Math.max(
+                      2100000,
+                      Math.round((parsedBase * 209) / 10000) * 10000
+                    );
+                    setBasePayKrw(String(converted));
+                  } else if (
+                    nextType === 'DAILY' &&
+                    (parsedBase < 30000 || parsedBase > 1000000)
+                  ) {
+                    setBasePayKrw('100000');
+                  }
+                };
+
+                const presets =
+                  payType === 'HOURLY'
+                    ? [
+                        { label: '₩10,030', val: 10030 },
+                        { label: '₩10,320', val: 10320 },
+                        { label: '₩11,000', val: 11000 },
+                        { label: '₩12,000', val: 12000 },
+                        { label: '₩13,000', val: 13000 },
+                      ]
+                    : payType === 'MONTHLY'
+                      ? [
+                          { label: '₩250만', val: 2500000 },
+                          { label: '₩280만', val: 2800000 },
+                          { label: '₩300만', val: 3000000 },
+                          { label: '₩350만', val: 3500000 },
+                          { label: '₩400만', val: 4000000 },
+                        ]
+                      : [
+                          { label: '₩90,000', val: 90000 },
+                          { label: '₩100,000', val: 100000 },
+                          { label: '₩110,000', val: 110000 },
+                          { label: '₩120,000', val: 120000 },
+                        ];
+
+                const hourlyEq =
+                  payType === 'HOURLY'
+                    ? parsedBase
+                    : payType === 'DAILY'
+                      ? Math.round(parsedBase / 8)
+                      : Math.round(parsedBase / 209);
+                const estMonthly22d =
+                  payType === 'HOURLY'
+                    ? Math.round(
+                        parsedBase * 176 * (includeWeeklyHoliday ? 1.2 : 1)
                       )
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={payType === 'MONTHLY' ? 50000 : 100}
-                      value={basePayKrw}
-                      onChange={(e) => setBasePayKrw(e.target.value)}
-                      className="lx-input w-full h-8 px-2.5 font-mono font-bold"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="space-y-1">
-                      <label className="font-bold">연장 배율</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min={1}
-                        value={otMult}
-                        onChange={(e) => setOtMult(e.target.value)}
-                        className="lx-input w-full h-8 px-2 font-mono"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="font-bold">휴일 배율</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min={1}
-                        value={holMult}
-                        onChange={(e) => setHolMult(e.target.value)}
-                        className="lx-input w-full h-8 px-2 font-mono"
-                      />
-                    </div>
-                  </div>
+                    : payType === 'DAILY'
+                      ? parsedBase * 22
+                      : parsedBase;
 
-                  <div className="space-y-1">
-                    <label className="font-bold">월 고정 수당 (식대 등 ₩)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={10000}
-                      value={allowanceKrw}
-                      onChange={(e) => setAllowanceKrw(e.target.value)}
-                      className="lx-input w-full h-8 px-2.5 font-mono"
+                return (
+                  <div className="space-y-3.5">
+                    {/* Lucian #015 급여 방식 선택 라디오 카드 (시급제 / 월급제 / 일당제) */}
+                    <LucianPayTypePicker
+                      value={payType}
+                      onChange={handleSwitchPayType}
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-bold">월 고정 공제 (숙소/보험 ₩)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={10000}
-                      value={deductionKrw}
-                      onChange={(e) => setDeductionKrw(e.target.value)}
-                      className="lx-input w-full h-8 px-2.5 font-mono"
-                    />
-                  </div>
-                  <div />
 
-                  <div className="space-y-1">
-                    <label className="font-bold">급여 은행 (Bank)</label>
-                    <select
-                      value={
-                        BANK_OPTIONS.includes(bankName as (typeof BANK_OPTIONS)[number])
-                          ? bankName
-                          : '직접입력'
-                      }
-                      onChange={(e) => {
-                        if (e.target.value !== '직접입력') {
-                          setBankName(e.target.value);
-                        }
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="sm:col-span-2 space-y-1.5">
+                        <label className="font-bold flex items-center justify-between">
+                          <span>
+                            {payType === 'HOURLY'
+                              ? '시급 단가 (Hourly Wage · ₩/시간)'
+                              : payType === 'DAILY'
+                                ? '일당 단가 (Daily Wage · ₩/일)'
+                                : '고정 월급 (Monthly Salary · ₩/월)'}
+                          </span>
+                          <span
+                            className="font-mono text-[11px]"
+                            style={{ color: 'var(--ux-accent)' }}
+                          >
+                            ₩{parsedBase.toLocaleString('en-US')}
+                          </span>
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={payType === 'MONTHLY' ? 50000 : 100}
+                          value={basePayKrw}
+                          onChange={(e) => setBasePayKrw(e.target.value)}
+                          className="lx-input w-full h-9 px-3 font-mono font-bold text-sm"
+                        />
+                        <div className="flex flex-wrap items-center gap-1">
+                          {presets.map((p) => (
+                            <button
+                              key={p.val}
+                              type="button"
+                              onClick={() => setBasePayKrw(String(p.val))}
+                              className="px-2 py-0.5 rounded-md text-[10.5px] font-mono font-semibold border cursor-pointer transition-colors"
+                              style={{
+                                background:
+                                  parsedBase === p.val
+                                    ? 'var(--ux-accent-soft)'
+                                    : 'var(--ux-surface)',
+                                borderColor:
+                                  parsedBase === p.val
+                                    ? 'var(--ux-accent)'
+                                    : 'var(--ux-line)',
+                                color:
+                                  parsedBase === p.val
+                                    ? 'var(--ux-accent)'
+                                    : 'var(--ux-ink-2)',
+                              }}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 content-start">
+                        <div className="space-y-1">
+                          <label className="font-bold">연장 배율</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={1}
+                            value={otMult}
+                            onChange={(e) => setOtMult(e.target.value)}
+                            className="lx-input w-full h-9 px-2 font-mono font-semibold"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="font-bold">휴일 배율</label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={1}
+                            value={holMult}
+                            onChange={(e) => setHolMult(e.target.value)}
+                            className="lx-input w-full h-9 px-2 font-mono font-semibold"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 시급제 전용 주휴수당 토글 + 실시간 예상 환산 요약 */}
+                    <div
+                      className="rounded-lg px-3 py-2 border flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      style={{
+                        background: 'var(--ux-surface)',
+                        borderColor: 'var(--ux-line)',
                       }}
-                      className="lx-input w-full h-8 px-2.5"
                     >
-                      {BANK_OPTIONS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                      <option value="직접입력">직접입력</option>
-                    </select>
+                      <div className="tabular-nums" style={{ color: 'var(--ux-ink-2)' }}>
+                        {payType === 'HOURLY' ? (
+                          <>
+                            월 22일(176h) 기준 예상 기본급{' '}
+                            <strong
+                              className="font-mono"
+                              style={{ color: 'var(--ux-ink)' }}
+                            >
+                              ₩{estMonthly22d.toLocaleString('en-US')}
+                            </strong>{' '}
+                            · 연장시급 ₩
+                            {Math.round(hourlyEq * parsedOt).toLocaleString('en-US')}/h
+                          </>
+                        ) : payType === 'MONTHLY' ? (
+                          <>
+                            자동 환산 통상시급(÷209h){' '}
+                            <strong
+                              className="font-mono"
+                              style={{ color: 'var(--ux-ink)' }}
+                            >
+                              ₩{hourlyEq.toLocaleString('en-US')}/h
+                            </strong>{' '}
+                            · 연장시급({parsedOt}x) ₩
+                            {Math.round(hourlyEq * parsedOt).toLocaleString('en-US')}/h
+                          </>
+                        ) : (
+                          <>
+                            월 22일 출근 기준{' '}
+                            <strong
+                              className="font-mono"
+                              style={{ color: 'var(--ux-ink)' }}
+                            >
+                              ₩{estMonthly22d.toLocaleString('en-US')}
+                            </strong>{' '}
+                            · 환산 시급 ₩{hourlyEq.toLocaleString('en-US')}/h
+                          </>
+                        )}
+                      </div>
+
+                      {payType === 'HOURLY' && (
+                        <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={includeWeeklyHoliday}
+                            onChange={(e) =>
+                              setIncludeWeeklyHoliday(e.target.checked)
+                            }
+                          />
+                          <span>주휴수당 자동 합산 (+20%)</span>
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="space-y-1">
+                        <label className="font-bold">월 고정 수당 (식대 등 ₩)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={10000}
+                          value={allowanceKrw}
+                          onChange={(e) => setAllowanceKrw(e.target.value)}
+                          className="lx-input w-full h-8 px-2.5 font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="font-bold">월 고정 공제 (숙소/보험 ₩)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={10000}
+                          value={deductionKrw}
+                          onChange={(e) => setDeductionKrw(e.target.value)}
+                          className="lx-input w-full h-8 px-2.5 font-mono"
+                        />
+                      </div>
+                      <div />
+
+                      <div className="space-y-1">
+                        <label className="font-bold">급여 은행 (Bank)</label>
+                        <select
+                          value={
+                            BANK_OPTIONS.includes(
+                              bankName as (typeof BANK_OPTIONS)[number]
+                            )
+                              ? bankName
+                              : '직접입력'
+                          }
+                          onChange={(e) => {
+                            if (e.target.value !== '직접입력') {
+                              setBankName(e.target.value);
+                            }
+                          }}
+                          className="lx-input w-full h-8 px-2.5"
+                        >
+                          {BANK_OPTIONS.map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))}
+                          <option value="직접입력">직접입력</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="font-bold">계좌번호 (Account No.)</label>
+                        <input
+                          value={bankAccount}
+                          onChange={(e) => setBankAccount(e.target.value)}
+                          placeholder="356-9102-8841-21"
+                          className="lx-input w-full h-8 px-2.5 font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="font-bold">예금주명 (Account Holder)</label>
+                        <input
+                          value={bankHolder}
+                          onChange={(e) => setBankHolder(e.target.value)}
+                          placeholder="예: SOMCHAI SUKSAWAT"
+                          className="lx-input w-full h-8 px-2.5"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label className="font-bold">계좌번호 (Account No.)</label>
-                    <input
-                      value={bankAccount}
-                      onChange={(e) => setBankAccount(e.target.value)}
-                      placeholder="356-9102-8841-21"
-                      className="lx-input w-full h-8 px-2.5 font-mono"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-bold">예금주명 (Account Holder)</label>
-                    <input
-                      value={bankHolder}
-                      onChange={(e) => setBankHolder(e.target.value)}
-                      placeholder="예: SOMCHAI SUKSAWAT"
-                      className="lx-input w-full h-8 px-2.5"
-                    />
-                  </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* 4. 직원 셀프 포털(/staff) 로그인 계정 */}

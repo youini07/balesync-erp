@@ -133,6 +133,8 @@ export interface Employee {
   pay_type: PayType;
   /** 시급 / 일당 / 월급 기준액 (KRW) */
   base_pay_krw: number;
+  /** 시급제 직원의 주휴수당 자동 합산 여부 (기본 false, 15시간 이상 근무 시 20% 가산) */
+  include_weekly_holiday_pay?: boolean;
   overtime_multiplier: number;
   holiday_multiplier: number;
   monthly_allowance_krw: number;

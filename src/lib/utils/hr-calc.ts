@@ -194,6 +194,12 @@ export function computeEmployeeLeaveBalance(
   };
 }
 
+export const PAY_TYPE_LABEL: Record<Employee['pay_type'], { ko: string; en: string }> = {
+  HOURLY: { ko: '시급제', en: 'Hourly' },
+  MONTHLY: { ko: '월급제', en: 'Monthly' },
+  DAILY: { ko: '일당제', en: 'Daily' },
+};
+
 export interface MonthlyPayrollRow {
   employee: Employee;
   workDays: number;
@@ -203,16 +209,22 @@ export interface MonthlyPayrollRow {
   holidayHours: number;
   hourlyEquivalentKrw: number;
   basePayKrw: number;
+  weeklyHolidayPayKrw: number;
   overtimePayKrw: number;
   holidayPayKrw: number;
   allowanceKrw: number;
   deductionKrw: number;
   grossPayKrw: number;
   netPayKrw: number;
+  /** 급여 산출 근거 1줄 요약 (사장님 확인용) */
+  formulaSummary: string;
 }
 
 /**
  * 선택한 월(YYYY-MM)의 직원 출퇴근·연장·휴일근무·연차 데이터를 기반으로 급여를 자동 정산합니다.
+ * - 시급제(HOURLY): 정규근무시간(+유급연차 8h) × 시급 + (선택)주휴수당 + 연장/휴일수당
+ * - 월급제(MONTHLY): 고정 월급 + 연장/휴일수당(통상시급=월급÷209h 기준)
+ * - 일당제(DAILY): (출근일+유급연차) × 일당 + 연장/휴일수당(통상시급=일당÷8h 기준)
  */
 export function computeMonthlyPayrollForEmployee(
   employee: Employee,
@@ -268,13 +280,29 @@ export function computeMonthlyPayrollForEmployee(
         : Math.round(baseUnit / 209);
 
   let basePayKrw = 0;
+  let weeklyHolidayPayKrw = 0;
+  let formulaSummary = '';
+
   if (employee.pay_type === 'MONTHLY') {
     basePayKrw = baseUnit;
+    formulaSummary = `고정 월급 ₩${baseUnit.toLocaleString('en-US')} (통상시급 ₩${hourlyEquivalentKrw.toLocaleString('en-US')}/h)`;
   } else if (employee.pay_type === 'DAILY') {
-    basePayKrw = Math.round((workDays + paidLeaveDays) * baseUnit);
+    const totalDays = Number((workDays + paidLeaveDays).toFixed(1));
+    basePayKrw = Math.round(totalDays * baseUnit);
+    formulaSummary = `일당 ₩${baseUnit.toLocaleString('en-US')} × ${totalDays}일`;
   } else {
     // 시급제: 정규근무시간 + 유급연차(1일=8h) 기준 기본급
-    basePayKrw = Math.round((regularHours + paidLeaveDays * 8) * baseUnit);
+    const paidHours = Number((regularHours + paidLeaveDays * 8).toFixed(2));
+    basePayKrw = Math.round(paidHours * baseUnit);
+    if (employee.include_weekly_holiday_pay && paidHours >= 15) {
+      // 근로기준법 주휴수당 근사: 소정근로시간의 20% (주 40h 기준 주 8h)
+      weeklyHolidayPayKrw = Math.round(paidHours * 0.2 * baseUnit);
+    }
+    formulaSummary = `시급 ₩${baseUnit.toLocaleString('en-US')} × ${paidHours}h${
+      weeklyHolidayPayKrw > 0
+        ? ` + 주휴 ₩${weeklyHolidayPayKrw.toLocaleString('en-US')}`
+        : ''
+    }`;
   }
 
   const overtimePayKrw = Math.round(overtimeHours * hourlyEquivalentKrw * otMult);
@@ -282,7 +310,15 @@ export function computeMonthlyPayrollForEmployee(
   const allowanceKrw = Math.max(0, Math.round(employee.monthly_allowance_krw || 0));
   const deductionKrw = Math.max(0, Math.round(employee.monthly_deduction_krw || 0));
 
-  const grossPayKrw = basePayKrw + overtimePayKrw + holidayPayKrw + allowanceKrw;
+  if (overtimeHours > 0) {
+    formulaSummary += ` + 연장 ${overtimeHours}h×${otMult}x`;
+  }
+  if (holidayHours > 0) {
+    formulaSummary += ` + 휴일 ${holidayHours}h×${holMult}x`;
+  }
+
+  const grossPayKrw =
+    basePayKrw + weeklyHolidayPayKrw + overtimePayKrw + holidayPayKrw + allowanceKrw;
   const netPayKrw = Math.max(0, grossPayKrw - deductionKrw);
 
   return {
@@ -294,12 +330,14 @@ export function computeMonthlyPayrollForEmployee(
     holidayHours,
     hourlyEquivalentKrw,
     basePayKrw,
+    weeklyHolidayPayKrw,
     overtimePayKrw,
     holidayPayKrw,
     allowanceKrw,
     deductionKrw,
     grossPayKrw,
     netPayKrw,
+    formulaSummary,
   };
 }
 

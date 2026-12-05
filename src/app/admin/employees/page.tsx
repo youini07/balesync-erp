@@ -30,6 +30,7 @@ import {
   computeEmployeeLeaveBalance,
   getExpiryStatus,
   maskArcNumber,
+  PAY_TYPE_LABEL,
 } from '@/lib/utils/hr-calc';
 import type { Employee } from '@/types/balesync';
 
@@ -158,32 +159,35 @@ export default function AdminEmployeesPage() {
 
   return (
     <div className="space-y-4">
-      {/* 비자 만료 임박 + 연차 승인 대기 알림 배너 */}
+      {/* 비자 만료 임박 + 연차 승인 대기 알림 스트립 (절제된 헤어라인 스타일) */}
       {(visaAlerts.length > 0 || pendingLeaveCount > 0) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
           {visaAlerts.length > 0 && (
             <div
-              className="rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-2"
+              className="rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
               style={{
                 background: 'var(--ux-danger-soft)',
-                borderColor: 'color-mix(in srgb, var(--ux-danger) 35%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--ux-danger) 28%, transparent)',
               }}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <AlertTriangle
-                  className="w-5 h-5 shrink-0"
+                  className="w-4 h-4 shrink-0"
                   style={{ color: 'var(--ux-danger)' }}
                 />
                 <div className="text-xs min-w-0">
-                  <div className="font-extrabold" style={{ color: 'var(--ux-danger)' }}>
-                    외국인 비자 만료 주의 {visaAlerts.length}명 (60일 이내)
-                  </div>
-                  <div className="truncate mt-0.5" style={{ color: 'var(--ux-ink)' }}>
+                  <span className="font-bold" style={{ color: 'var(--ux-danger)' }}>
+                    비자 만료 주의 {visaAlerts.length}명
+                  </span>
+                  <span className="mx-1.5" style={{ color: 'var(--ux-ink-3)' }}>
+                    ·
+                  </span>
+                  <span className="truncate" style={{ color: 'var(--ux-ink)' }}>
                     {visaAlerts
                       .slice(0, 3)
                       .map((v) => `${v.emp.name_ko}(${v.visa.badgeText})`)
-                      .join(' · ')}
-                  </div>
+                      .join(', ')}
+                  </span>
                 </div>
               </div>
               <button
@@ -192,39 +196,39 @@ export default function AdminEmployeesPage() {
                   setActiveTab('directory');
                   setFilterMode('VISA_ALERT');
                 }}
-                className="lx-btn-ghost h-8 px-3 text-xs font-bold cursor-pointer shrink-0"
+                className="lx-btn-ghost h-7 px-2.5 text-[11px] cursor-pointer shrink-0"
               >
-                만료 임박만 보기
+                필터 보기
               </button>
             </div>
           )}
 
           {pendingLeaveCount > 0 && (
             <div
-              className="rounded-2xl border p-3.5 flex flex-wrap items-center justify-between gap-2"
+              className="rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
               style={{
                 background: 'var(--ux-warn-soft)',
-                borderColor: 'color-mix(in srgb, var(--ux-warn) 35%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--ux-warn) 28%, transparent)',
               }}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <CalendarOff
-                  className="w-5 h-5 shrink-0"
+                  className="w-4 h-4 shrink-0"
                   style={{ color: 'var(--ux-warn)' }}
                 />
                 <div className="text-xs">
-                  <div className="font-extrabold" style={{ color: 'var(--ux-warn)' }}>
-                    모바일 연차 신청 승인 대기 {pendingLeaveCount}건
-                  </div>
-                  <div className="mt-0.5" style={{ color: 'var(--ux-ink)' }}>
-                    직원이 모바일 앱(/staff)에서 신청한 연차를 확인하고 승인/거부하세요.
-                  </div>
+                  <span className="font-bold" style={{ color: 'var(--ux-warn)' }}>
+                    연차 승인 대기 {pendingLeaveCount}건
+                  </span>
+                  <span className="ml-2" style={{ color: 'var(--ux-ink-2)' }}>
+                    직원 앱(/staff) 신청 건 확인 필요
+                  </span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('leave')}
-                className="lx-btn-primary h-8 px-3 text-xs font-bold cursor-pointer shrink-0"
+                className="lx-btn-primary h-7 px-2.5 text-[11px] cursor-pointer shrink-0"
               >
                 결재함 열기
               </button>
@@ -347,6 +351,14 @@ export default function AdminEmployeesPage() {
                     ? { background: 'var(--ux-warn-soft)', color: 'var(--ux-warn)' }
                     : { background: 'var(--ux-mint-soft)', color: 'var(--ux-mint)' };
 
+              const payMeta = PAY_TYPE_LABEL[emp.pay_type];
+              const payShort =
+                emp.pay_type === 'HOURLY'
+                  ? `시급 ₩${emp.base_pay_krw.toLocaleString('en-US')}`
+                  : emp.pay_type === 'DAILY'
+                    ? `일당 ₩${emp.base_pay_krw.toLocaleString('en-US')}`
+                    : `월급 ₩${emp.base_pay_krw.toLocaleString('en-US')}`;
+
               return (
                 <article
                   key={emp.id}
@@ -355,7 +367,7 @@ export default function AdminEmployeesPage() {
                   <div className="flex items-start gap-3">
                     {/* 증명사진 */}
                     <div
-                      className="w-16 h-20 rounded-xl overflow-hidden border flex items-center justify-center shrink-0"
+                      className="w-14 h-[70px] rounded-lg overflow-hidden border flex items-center justify-center shrink-0"
                       style={{
                         borderColor: 'var(--ux-line-2)',
                         background: 'var(--ux-surface-2)',
@@ -370,16 +382,16 @@ export default function AdminEmployeesPage() {
                         />
                       ) : (
                         <UserRound
-                          className="w-7 h-7"
+                          className="w-6 h-6"
                           style={{ color: 'var(--ux-ink-3)' }}
                         />
                       )}
                     </div>
 
-                    <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-extrabold truncate">
+                          <h3 className="text-sm font-bold truncate">
                             {emp.name_ko}
                           </h3>
                           <p
@@ -398,91 +410,93 @@ export default function AdminEmployeesPage() {
                           className="lx-btn-ghost h-7 px-2 inline-flex items-center gap-1 text-[11px] cursor-pointer shrink-0"
                         >
                           <Pencil className="w-3 h-3" />
-                          <span>상세/수정</span>
+                          <span>수정</span>
                         </button>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                        <span
-                          className="px-2 py-0.5 rounded-full font-bold"
-                          style={{
-                            background: 'var(--ux-surface-2)',
-                            color: 'var(--ux-ink-2)',
-                          }}
-                        >
-                          {emp.nationality}
-                        </span>
-                        <span
-                          className="px-2 py-0.5 rounded-full font-bold"
-                          style={{
-                            background: 'var(--ux-accent-soft)',
-                            color: 'var(--ux-accent)',
-                          }}
-                        >
-                          {emp.department}
-                        </span>
-                        {emp.login_id && (
-                          <span
-                            className="px-2 py-0.5 rounded-full font-mono font-bold"
-                            style={{
-                              background: 'var(--ux-surface-2)',
-                              color: 'var(--ux-ink-3)',
-                            }}
-                          >
-                            ID: {emp.login_id}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 비자 만료 집중 카드 */}
-                  {emp.is_foreigner ? (
-                    <div className="lx-sub rounded-xl p-2.5 space-y-1 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 font-extrabold">
-                          <Globe2
-                            className="w-3.5 h-3.5"
-                            style={{ color: 'var(--ux-accent)' }}
-                          />
-                          <span>비자 {emp.visa_type}</span>
-                        </span>
-                        <span
-                          className="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold font-mono"
-                          style={visaStyle}
-                        >
-                          {visa.badgeText}
-                        </span>
-                      </div>
+                      {/* 1줄 정갈한 메타 정보 (과도한 다중 알약 배지 제거) */}
                       <div
-                        className="grid grid-cols-2 gap-1 text-[11px] tabular-nums"
+                        className="mt-1.5 text-[11px] truncate"
                         style={{ color: 'var(--ux-ink-2)' }}
                       >
-                        <div>만료: {emp.visa_expiry_date || '미등록'}</div>
-                        <div>등록번호: {maskArcNumber(emp.arc_number)}</div>
+                        <span>{emp.nationality.split('(')[0].trim()}</span>
+                        <span className="mx-1.5 opacity-40">·</span>
+                        <span className="font-medium">{emp.department.split('(')[0].trim()}</span>
+                        {emp.login_id && (
+                          <>
+                            <span className="mx-1.5 opacity-40">·</span>
+                            <span className="font-mono" style={{ color: 'var(--ux-ink-3)' }}>
+                              @{emp.login_id}
+                            </span>
+                          </>
+                        )}
                       </div>
-                      {emp.visa_note && (
+
+                      {isOwner && (
                         <div
-                          className="text-[10.5px] truncate"
-                          style={{ color: 'var(--ux-ink-3)' }}
+                          className="mt-1 text-[11px] font-mono font-semibold"
+                          style={{ color: 'var(--ux-accent)' }}
                         >
-                          메모: {emp.visa_note}
+                          {payMeta.ko} · {payShort}
                         </div>
                       )}
                     </div>
-                  ) : (
-                    <div
-                      className="lx-sub rounded-xl px-3 py-2 text-[11px] flex items-center justify-between"
-                      style={{ color: 'var(--ux-ink-3)' }}
-                    >
-                      <span>내국인 정규 직원</span>
-                      <span>입사일 {emp.hire_date}</span>
-                    </div>
-                  )}
+                  </div>
+
+                  {/* 비자 만료 섹션 (단일 헤어라인 구분, 중첩 카드 제거) */}
+                  <div
+                    className="pt-2.5 border-t space-y-1 text-xs"
+                    style={{ borderColor: 'var(--ux-line)' }}
+                  >
+                    {emp.is_foreigner ? (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <Globe2
+                              className="w-3.5 h-3.5"
+                              style={{ color: 'var(--ux-ink-3)' }}
+                            />
+                            <span>비자 {emp.visa_type}</span>
+                          </span>
+                          <span
+                            className="px-2 py-0.5 rounded text-[10.5px] font-bold font-mono"
+                            style={visaStyle}
+                          >
+                            {visa.badgeText}
+                          </span>
+                        </div>
+                        <div
+                          className="flex items-center justify-between gap-2 text-[11px] tabular-nums"
+                          style={{ color: 'var(--ux-ink-2)' }}
+                        >
+                          <span>만료 {emp.visa_expiry_date || '미등록'}</span>
+                          <span className="font-mono" style={{ color: 'var(--ux-ink-3)' }}>
+                            {maskArcNumber(emp.arc_number)}
+                          </span>
+                        </div>
+                        {emp.visa_note && (
+                          <div
+                            className="text-[10.5px] truncate"
+                            style={{ color: 'var(--ux-ink-3)' }}
+                          >
+                            {emp.visa_note}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div
+                        className="text-[11px] flex items-center justify-between"
+                        style={{ color: 'var(--ux-ink-3)' }}
+                      >
+                        <span>내국인 정규 직원</span>
+                        <span className="font-mono">입사 {emp.hire_date}</span>
+                      </div>
+                    )}
+                  </div>
 
                   {/* 연락처 · 주소 · 잔여연차 */}
                   <div
-                    className="space-y-1 text-[11px] pt-1 border-t"
+                    className="space-y-1 text-[11px] pt-2 border-t"
                     style={{ borderColor: 'var(--ux-line)', color: 'var(--ux-ink-2)' }}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -490,7 +504,7 @@ export default function AdminEmployeesPage() {
                         <Phone className="w-3 h-3" style={{ color: 'var(--ux-ink-3)' }} />
                         {emp.phone || '연락처 미등록'}
                       </span>
-                      <span className="font-bold tabular-nums">
+                      <span className="font-semibold tabular-nums">
                         잔여연차{' '}
                         <strong style={{ color: 'var(--ux-accent)' }}>
                           {leaveBal.remaining}
@@ -503,7 +517,7 @@ export default function AdminEmployeesPage() {
                       style={{ color: 'var(--ux-ink-3)' }}
                       title={emp.address}
                     >
-                      주소: {emp.address || '미등록'}
+                      {emp.address || '주소 미등록'}
                     </div>
                   </div>
                 </article>
@@ -536,7 +550,7 @@ export default function AdminEmployeesPage() {
         />
       )}
 
-      {/* 탭 4: 월 급여 자동 정산 (사장님 전용) */}
+      {/* 탭 4: 월 급여 자동 정산 (사장님 전용 — 시급/월급 인라인 즉시 전환 지원) */}
       {activeTab === 'payroll' && (
         <PayrollTab
           employees={employees}
@@ -544,6 +558,37 @@ export default function AdminEmployeesPage() {
           orgName={state.organization.name}
           defaultMonth={selectedDate.slice(0, 7)}
           isOwner={isOwner}
+          onUpdateEmployeePay={(emp, patch) => {
+            upsertEmployee({
+              id: emp.id,
+              login_id: emp.login_id,
+              password: emp.password,
+              name_ko: emp.name_ko,
+              name_en: emp.name_en,
+              photo_data_url: emp.photo_data_url,
+              nationality: emp.nationality,
+              is_foreigner: emp.is_foreigner,
+              department: emp.department,
+              position: emp.position,
+              hire_date: emp.hire_date,
+              status: emp.status,
+              phone: emp.phone,
+              emergency_contact: emp.emergency_contact,
+              address: emp.address,
+              visa_type: emp.visa_type,
+              arc_number: emp.arc_number,
+              passport_number: emp.passport_number,
+              visa_expiry_date: emp.visa_expiry_date,
+              passport_expiry_date: emp.passport_expiry_date,
+              contract_expiry_date: emp.contract_expiry_date,
+              visa_note: emp.visa_note,
+              bank_name: emp.bank_name,
+              bank_account: emp.bank_account,
+              bank_holder: emp.bank_holder,
+              annual_leave_total: emp.annual_leave_total,
+              ...patch,
+            });
+          }}
         />
       )}
 

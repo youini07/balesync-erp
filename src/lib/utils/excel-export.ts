@@ -786,6 +786,7 @@ export async function exportMonthlyPayrollExcel({
       '연장(h)',
       '휴일(h)',
       '기본급(₩)',
+      '주휴수당(₩)',
       '연장수당(₩)',
       '휴일수당(₩)',
       '고정수당(₩)',
@@ -798,7 +799,11 @@ export async function exportMonthlyPayrollExcel({
     ...rows.map((r) => [
       r.employee.name_ko,
       r.employee.name_en,
-      r.employee.pay_type,
+      r.employee.pay_type === 'HOURLY'
+        ? '시급제 (Hourly)'
+        : r.employee.pay_type === 'MONTHLY'
+          ? '월급제 (Monthly)'
+          : '일당제 (Daily)',
       r.employee.base_pay_krw,
       r.workDays,
       r.paidLeaveDays,
@@ -806,6 +811,7 @@ export async function exportMonthlyPayrollExcel({
       r.overtimeHours,
       r.holidayHours,
       r.basePayKrw,
+      r.weeklyHolidayPayKrw,
       r.overtimePayKrw,
       r.holidayPayKrw,
       r.allowanceKrw,
@@ -826,6 +832,7 @@ export async function exportMonthlyPayrollExcel({
       '',
       '',
       rows.reduce((s, r) => s + r.basePayKrw, 0),
+      rows.reduce((s, r) => s + r.weeklyHolidayPayKrw, 0),
       rows.reduce((s, r) => s + r.overtimePayKrw, 0),
       rows.reduce((s, r) => s + r.holidayPayKrw, 0),
       rows.reduce((s, r) => s + r.allowanceKrw, 0),
@@ -841,7 +848,7 @@ export async function exportMonthlyPayrollExcel({
   sheet['!cols'] = [
     { wch: 14 },
     { wch: 20 },
-    { wch: 10 },
+    { wch: 16 },
     { wch: 13 },
     { wch: 9 },
     { wch: 9 },
@@ -849,6 +856,7 @@ export async function exportMonthlyPayrollExcel({
     { wch: 9 },
     { wch: 9 },
     { wch: 14 },
+    { wch: 13 },
     { wch: 13 },
     { wch: 13 },
     { wch: 13 },
@@ -860,5 +868,5 @@ export async function exportMonthlyPayrollExcel({
   ];
 
   XLSX.utils.book_append_sheet(workbook, sheet, `${month} 급여대장`);
-  XLSX.writeFile(workbook, `BaleSync_급여대장_${month}.xlsx`);
+  XLSX.writeFile(workbook, `온누리엘디_급여대장_${month}.xlsx`);
 }

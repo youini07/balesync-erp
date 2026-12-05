@@ -11,9 +11,9 @@ import {
   MonitorSmartphone,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Tablet,
 } from 'lucide-react';
+import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import {
   LucianDownloadButton,
   LucianQrShareCard,
@@ -129,12 +129,15 @@ export default function TabletDownloadPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>관리자 (Admin)</span>
           </Link>
-          <span
-            className="text-xs font-semibold truncate hidden sm:inline"
-            style={{ color: 'var(--ux-ink-3)' }}
-          >
-            BaleSync ERP · 현장 태블릿 앱 설치 센터 (Field Tablet App)
-          </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <OnnuriBrandMark size="sm" />
+            <span
+              className="text-xs font-bold truncate hidden sm:inline"
+              style={{ color: 'var(--ux-ink)' }}
+            >
+              온누리엘디 무역 · 현장 태블릿 앱 설치 센터
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -175,10 +178,10 @@ export default function TabletDownloadPage() {
 
             <div className="space-y-2">
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-                현장 태블릿 전용 앱 다운로드
+                온누리엘디 무역 · 현장 태블릿 앱
               </h1>
               <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--ux-ink-3)' }}>
-                BaleSync Field Kiosk App (Android .apk)
+                Onnuri LD Trading Field Kiosk App (Android .apk)
               </p>
               <p
                 className="text-sm leading-relaxed pt-1"
@@ -322,7 +325,7 @@ export default function TabletDownloadPage() {
               </div>
               <div className="text-sm font-bold">현장 기기 페어링 완료</div>
               <p className="text-xs leading-relaxed" style={{ color: 'var(--ux-ink-2)' }}>
-                바탕화면의 <strong>BaleSync Field</strong> 아이콘을 실행하고 관리자 화면의 <strong>6자리 PIN</strong>만 입력하면 즉시 현장 카운터가 시작됩니다.
+                바탕화면의 <strong>온누리엘디 현장 앱</strong> 아이콘을 실행하고 관리자 화면의 <strong>6자리 PIN</strong>만 입력하면 즉시 현장 카운터가 시작됩니다.
               </p>
             </div>
           </div>
@@ -332,7 +335,7 @@ export default function TabletDownloadPage() {
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="lx-card p-5 space-y-2.5">
             <div className="flex items-center gap-2 text-sm font-bold">
-              <Sparkles className="w-4 h-4" style={{ color: 'var(--ux-mint)' }} />
+              <ShieldCheck className="w-4 h-4" style={{ color: 'var(--ux-mint)' }} />
               <span>전용 앱(.apk)의 현장 특화 기능 (Kiosk Features)</span>
             </div>
             <ul className="space-y-1.5 text-xs leading-relaxed" style={{ color: 'var(--ux-ink-2)' }}>
