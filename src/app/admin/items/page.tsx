@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { Check, Plus, Search, Star, X } from 'lucide-react';
+import { Check, Lock, Plus, Search, Star, X } from 'lucide-react';
 import { LucianPillTabs, type LucianPillTabItem } from '@/components/lucian';
 import { CATEGORIES, CATEGORY_MAP } from '@/constants/categories';
 import { useBaleSync } from '@/lib/store/balesync-store';
@@ -18,11 +18,13 @@ const InlineMasterRow = React.memo(function InlineMasterRow({
   item,
   currency,
   exchangeRateKrw,
+  canEdit,
   onSave,
 }: {
   item: BaleItem;
   currency: 'USD' | 'KRW';
   exchangeRateKrw: number;
+  canEdit: boolean;
   onSave: (id: string, patch: Partial<BaleItem>) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -163,9 +165,10 @@ const InlineMasterRow = React.memo(function InlineMasterRow({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onSave(item.id, { is_major: !item.is_major })}
-            title="주요 품목 지정 (Toggle Major)"
-            className="cursor-pointer"
+            disabled={!canEdit}
+            onClick={() => canEdit && onSave(item.id, { is_major: !item.is_major })}
+            title={canEdit ? '주요 품목 지정 (Toggle Major)' : '사장님 권한 전용'}
+            className={canEdit ? 'cursor-pointer' : 'cursor-default'}
           >
             <Star
               className="w-3.5 h-3.5"
@@ -204,7 +207,16 @@ const InlineMasterRow = React.memo(function InlineMasterRow({
         {item.note || '—'}
       </td>
       <td className="py-2.5 px-3.5 text-right">
-        {savedFlash ? (
+        {!canEdit ? (
+          <span
+            className="inline-flex items-center gap-1 text-[11px]"
+            style={{ color: 'var(--ux-ink-3)' }}
+            title="품목 및 단가 수정은 사장님(Owner) 권한 전용입니다"
+          >
+            <Lock className="w-3 h-3" />
+            읽기전용
+          </span>
+        ) : savedFlash ? (
           <span
             className="inline-flex items-center gap-1 text-[11px] font-semibold"
             style={{ color: 'var(--ux-mint)' }}
@@ -230,8 +242,16 @@ const InlineMasterRow = React.memo(function InlineMasterRow({
  * 4. 품목 및 단가표 설정 (/admin/items)
  */
 export default function AdminItemsPage() {
-  const { state, currency, exchangeRateKrw, setExchangeRateKrw, updateItem, addItem } =
-    useBaleSync();
+  const {
+    state,
+    adminRole,
+    currency,
+    exchangeRateKrw,
+    setExchangeRateKrw,
+    updateItem,
+    addItem,
+  } = useBaleSync();
+  const isOwner = adminRole === 'OWNER';
 
   const [activeCategory, setActiveCategory] = useState<AssignedCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -344,30 +364,46 @@ export default function AdminItemsPage() {
             )}
           </div>
 
-          <label className="lx-input inline-flex items-center gap-1.5 h-9 px-2.5 text-[11px]">
-            <span style={{ color: 'var(--ux-ink-3)' }}>$1 =</span>
-            <input
-              type="number"
-              min={500}
-              step={10}
-              value={exchangeRateKrw}
-              onChange={(e) => setExchangeRateKrw(Number(e.target.value) || 1400)}
-              className="w-16 bg-transparent font-mono font-bold text-right focus:outline-none tabular-nums"
-            />
-            <span style={{ color: 'var(--ux-ink-3)' }}>₩</span>
-          </label>
+          {isOwner ? (
+            <>
+              <label className="lx-input inline-flex items-center gap-1.5 h-9 px-2.5 text-[11px]">
+                <span style={{ color: 'var(--ux-ink-3)' }}>$1 =</span>
+                <input
+                  type="number"
+                  min={500}
+                  step={10}
+                  value={exchangeRateKrw}
+                  onChange={(e) => setExchangeRateKrw(Number(e.target.value) || 1400)}
+                  className="w-16 bg-transparent font-mono font-bold text-right focus:outline-none tabular-nums"
+                />
+                <span style={{ color: 'var(--ux-ink-3)' }}>₩</span>
+              </label>
 
-          <button
-            type="button"
-            onClick={() => {
-              setAddError('');
-              setAddModalOpen(true);
-            }}
-            className="lx-btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 text-xs cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>신규 코드 추가</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddError('');
+                  setAddModalOpen(true);
+                }}
+                className="lx-btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 text-xs cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>신규 코드 추가</span>
+              </button>
+            </>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold"
+              style={{
+                background: 'var(--ux-surface-2)',
+                color: 'var(--ux-ink-3)',
+                border: '1px solid var(--ux-line)',
+              }}
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>단가·품목 수정은 사장님(Owner) 전용</span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -395,6 +431,7 @@ export default function AdminItemsPage() {
                   item={item}
                   currency={currency}
                   exchangeRateKrw={exchangeRateKrw}
+                  canEdit={isOwner}
                   onSave={updateItem}
                 />
               ))}

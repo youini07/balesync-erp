@@ -26,7 +26,9 @@ import {
   isSupabaseConfigured,
 } from '@/lib/supabase/client';
 import type {
+  AdminRole,
   AssignedCategory,
+  AuditLogEntry,
   BaleItem,
   BaleSyncStateSnapshot,
   CategoryKo,
@@ -35,6 +37,7 @@ import type {
   CurrencyCode,
   DailyCategoryMetric,
   DailyClosing,
+  PackingListMeta,
   PairedDevice,
   RealtimeFeedEvent,
   Shipment,
@@ -61,10 +64,12 @@ import type {
  */
 
 export const STORAGE_KEY = 'balesync-erp-state-v1';
+export const ADMIN_AUTH_STORAGE_KEY = 'balesync-admin-session-v1';
 export const BROADCAST_CHANNEL_NAME = 'balesync-realtime-v1';
 export const SUPABASE_REALTIME_CHANNEL = 'balesync-live';
 const HIGHLIGHT_DURATION_MS = 2600;
 const MAX_RECENT_EVENTS = 50;
+const MAX_AUDIT_LOGS = 5000;
 
 export type SyncMode = 'SUPABASE' | 'LOCAL_REALTIME';
 
@@ -139,8 +144,11 @@ export interface ExchangeRateMeta {
 
 export interface UpdateOrganizationSettingsParams {
   name?: string;
+  sellerEnName?: string;
+  sellerEnAddress?: string;
   currentPin?: string;
   newPin?: string;
+  newStaffPin?: string;
 }
 
 export interface ResetAllStocksParams {
@@ -171,10 +179,18 @@ export interface BaleSyncContextValue {
   exchangeRateMeta: ExchangeRateMeta;
   refreshExchangeRate: (force?: boolean) => Promise<void>;
   verifySecurityPin: (pin: string) => boolean;
+  adminRole: AdminRole | null;
+  isAdminAuthLoaded: boolean;
+  loginAdmin: (role: AdminRole, pin: string) => { ok: boolean; error?: string };
+  logoutAdmin: () => void;
   updateOrganizationSettings: (
     params: UpdateOrganizationSettingsParams
   ) => { ok: boolean; error?: string };
   resetAllStocksToZero: (params: ResetAllStocksParams) => ResetAllStocksResult;
+  updateShipmentPackingMeta: (
+    shipmentId: string,
+    packingMeta: PackingListMeta
+  ) => Shipment | null;
   /** 선택 기준일(selectedDate)의 사전 계산된 재고 캐시 (중복 O(N) 순회 방지) */
   selectedComputedStocks: ComputedItemStock[];
   highlightedItemIds: Record<string, number>;
@@ -239,8 +255,13 @@ export interface BaleSyncContextValue {
   // 현장 기기 페어링 액션
   createDevicePairing: (params: {
     deviceName: string;
+    workerName?: string;
     assignedCategory: AssignedCategory;
   }) => PairedDevice;
+  updateDeviceWorker: (
+    deviceId: string,
+    patch: { workerName?: string; deviceName?: string }
+  ) => PairedDevice | null;
   regenerateDevicePin: (deviceId: string) => PairedDevice | null;
   pairDeviceByPin: (pin: string) => {
     ok: boolean;
@@ -454,7 +475,10 @@ function createPinExpiresAtIso(hours = 24): string {
 }
 
 const DEFAULT_ORG_NAME = '온누리엘디 무역 (Onnuri LD Trading)';
+const DEFAULT_SELLER_EN_NAME = 'Onnuri LD Trading Co., Ltd.';
+const DEFAULT_SELLER_EN_ADDRESS = 'Republic of Korea';
 const DEFAULT_SECURITY_PIN = '1234';
+const DEFAULT_STAFF_PIN = '0000';
 
 function normalizeClientSnapshot(
   snapshot: BaleSyncStateSnapshot
@@ -467,10 +491,23 @@ function normalizeClientSnapshot(
 
   const nextName = shouldMigrateName ? DEFAULT_ORG_NAME : rawName;
   const nextPin = snapshot.organization?.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+  const nextStaffPin = snapshot.organization?.staff_pin?.trim() || DEFAULT_STAFF_PIN;
+  const nextSellerEnName =
+    snapshot.organization?.seller_en_name?.trim() || DEFAULT_SELLER_EN_NAME;
+  const nextSellerEnAddress =
+    snapshot.organization?.seller_en_address?.trim() || DEFAULT_SELLER_EN_ADDRESS;
+
+  const needsDeviceMigration = snapshot.devices.some((d) => !d.worker_name?.trim());
+  const needsAuditMigration = !Array.isArray(snapshot.auditLogs);
 
   if (
     nextName === snapshot.organization.name &&
-    nextPin === snapshot.organization.security_pin
+    nextPin === snapshot.organization.security_pin &&
+    nextStaffPin === snapshot.organization.staff_pin &&
+    nextSellerEnName === snapshot.organization.seller_en_name &&
+    nextSellerEnAddress === snapshot.organization.seller_en_address &&
+    !needsDeviceMigration &&
+    !needsAuditMigration
   ) {
     return snapshot;
   }
@@ -481,8 +518,26 @@ function normalizeClientSnapshot(
       ...snapshot.organization,
       name: nextName,
       security_pin: nextPin,
+      staff_pin: nextStaffPin,
+      seller_en_name: nextSellerEnName,
+      seller_en_address: nextSellerEnAddress,
     },
+    devices: needsDeviceMigration
+      ? snapshot.devices.map((d) =>
+          d.worker_name?.trim()
+            ? d
+            : { ...d, worker_name: `${d.device_name.split('(')[0].trim()} 담당자` }
+        )
+      : snapshot.devices,
+    auditLogs: Array.isArray(snapshot.auditLogs) ? snapshot.auditLogs : [],
   };
+}
+
+function prependAuditLog(
+  logs: AuditLogEntry[] | undefined,
+  entry: AuditLogEntry
+): AuditLogEntry[] {
+  return [entry, ...(logs ?? [])].slice(0, MAX_AUDIT_LOGS);
 }
 
 function prependFeedEvent(
@@ -503,6 +558,10 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   );
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [isServerSynced, setIsServerSynced] = useState<boolean>(false);
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
+  const [isAdminAuthLoaded, setIsAdminAuthLoaded] = useState<boolean>(false);
+  const adminRoleRef = useRef<AdminRole | null>(null);
+  adminRoleRef.current = adminRole;
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_WORK_DATE);
   const [currency, setCurrencyState] = useState<CurrencyCode>('USD');
   const [exchangeRateMeta, setExchangeRateMeta] = useState<ExchangeRateMeta>({
@@ -957,14 +1016,76 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // 앱 최초 마운트 시 실시간 환율 자동 동기화 + 15분 주기 백그라운드 갱신
+  // 앱 최초 마운트 시 관리자 로그인 세션 복원 + 실시간 환율 자동 동기화 + 15분 주기 백그라운드 갱신
   useEffect(() => {
+    try {
+      const savedRole = window.localStorage.getItem(ADMIN_AUTH_STORAGE_KEY);
+      if (savedRole === 'OWNER' || savedRole === 'STAFF') {
+        setAdminRole(savedRole);
+        adminRoleRef.current = savedRole;
+      }
+    } catch {
+      // 스토리지 비활성 환경 폴백
+    } finally {
+      setIsAdminAuthLoaded(true);
+    }
+
     void refreshExchangeRate(false);
     const intervalId = window.setInterval(() => {
       void refreshExchangeRate(false);
     }, 15 * 60 * 1000);
     return () => window.clearInterval(intervalId);
   }, [refreshExchangeRate]);
+
+  const getAdminActor = useCallback((): {
+    actor_type: 'OWNER' | 'STAFF';
+    actor_name: string;
+  } => {
+    if (adminRoleRef.current === 'STAFF') {
+      return { actor_type: 'STAFF', actor_name: '사무직원 (Staff)' };
+    }
+    return { actor_type: 'OWNER', actor_name: '사장님 (Owner)' };
+  }, []);
+
+  const loginAdmin = useCallback(
+    (role: AdminRole, pin: string): { ok: boolean; error?: string } => {
+      const org = stateRef.current.organization;
+      const expectedPin =
+        role === 'OWNER'
+          ? org.security_pin?.trim() || DEFAULT_SECURITY_PIN
+          : org.staff_pin?.trim() || DEFAULT_STAFF_PIN;
+
+      if (pin.trim() !== expectedPin) {
+        return {
+          ok: false,
+          error:
+            role === 'OWNER'
+              ? '사장님 비밀번호가 올바르지 않습니다. (초기값: 1234)'
+              : '사무직원 비밀번호가 올바르지 않습니다. (초기값: 0000)',
+        };
+      }
+
+      setAdminRole(role);
+      adminRoleRef.current = role;
+      try {
+        window.localStorage.setItem(ADMIN_AUTH_STORAGE_KEY, role);
+      } catch {
+        // 스토리지 비활성 무시
+      }
+      return { ok: true };
+    },
+    []
+  );
+
+  const logoutAdmin = useCallback(() => {
+    setAdminRole(null);
+    adminRoleRef.current = null;
+    try {
+      window.localStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
+    } catch {
+      // 무시
+    }
+  }, []);
 
   const verifySecurityPin = useCallback((pin: string): boolean => {
     const activePin =
@@ -977,24 +1098,47 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       return commitMutation<{ ok: boolean; error?: string }>((base) => {
         const activePin =
           base.organization.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+        const activeStaffPin =
+          base.organization.staff_pin?.trim() || DEFAULT_STAFF_PIN;
 
-        if (params.newPin !== undefined) {
+        const wantsOwnerPinChange =
+          params.newPin !== undefined && params.newPin.trim().length > 0;
+        const wantsStaffPinChange =
+          params.newStaffPin !== undefined && params.newStaffPin.trim().length > 0;
+
+        if (wantsOwnerPinChange || wantsStaffPinChange) {
           if ((params.currentPin ?? '').trim() !== activePin) {
             return {
               result: {
                 ok: false,
-                error: '현재 보안 비밀번호가 일치하지 않습니다. (Invalid current PIN)',
+                error:
+                  '현재 사장님 비밀번호가 일치하지 않습니다. (Invalid owner PIN)',
               },
             };
           }
-          const cleanNew = params.newPin.trim();
-          if (cleanNew.length < 4 || cleanNew.length > 12) {
-            return {
-              result: {
-                ok: false,
-                error: '새 비밀번호는 4~12자리로 입력해 주세요. (4-12 characters required)',
-              },
-            };
+          if (wantsOwnerPinChange) {
+            const cleanNew = params.newPin!.trim();
+            if (cleanNew.length < 4 || cleanNew.length > 12) {
+              return {
+                result: {
+                  ok: false,
+                  error:
+                    '새 사장님 비밀번호는 4~12자리로 입력해 주세요. (4-12 characters)',
+                },
+              };
+            }
+          }
+          if (wantsStaffPinChange) {
+            const cleanStaff = params.newStaffPin!.trim();
+            if (cleanStaff.length < 4 || cleanStaff.length > 12) {
+              return {
+                result: {
+                  ok: false,
+                  error:
+                    '새 사무직원 비밀번호는 4~12자리로 입력해 주세요. (4-12 characters)',
+                },
+              };
+            }
           }
         }
 
@@ -1002,10 +1146,18 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           params.name !== undefined && params.name.trim()
             ? params.name.trim()
             : base.organization.name;
-        const nextPin =
-          params.newPin !== undefined && params.newPin.trim()
-            ? params.newPin.trim()
-            : activePin;
+        const nextSellerEnName =
+          params.sellerEnName !== undefined && params.sellerEnName.trim()
+            ? params.sellerEnName.trim()
+            : base.organization.seller_en_name || DEFAULT_SELLER_EN_NAME;
+        const nextSellerEnAddress =
+          params.sellerEnAddress !== undefined
+            ? params.sellerEnAddress.trim() || DEFAULT_SELLER_EN_ADDRESS
+            : base.organization.seller_en_address || DEFAULT_SELLER_EN_ADDRESS;
+        const nextPin = wantsOwnerPinChange ? params.newPin!.trim() : activePin;
+        const nextStaffPin = wantsStaffPinChange
+          ? params.newStaffPin!.trim()
+          : activeStaffPin;
 
         return {
           nextState: {
@@ -1013,7 +1165,10 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
             organization: {
               ...base.organization,
               name: nextName,
+              seller_en_name: nextSellerEnName,
+              seller_en_address: nextSellerEnAddress,
               security_pin: nextPin,
+              staff_pin: nextStaffPin,
             },
           },
           result: { ok: true },
@@ -1101,11 +1256,25 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           summary: `전체 재고 0 리셋 완료 (${newEntries.length}개 품목 · 총 ${resetTotalBales.toLocaleString('en-US')} Bales 상계)`,
         };
 
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: txDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'STOCK_RESET',
+          qty_delta: -resetTotalBales,
+          summary: `전체 재고 0 리셋 (${newEntries.length}개 품목 · 총 ${resetTotalBales.toLocaleString('en-US')} Bales 상계)`,
+          note: reasonNote,
+        };
+
         return {
           nextState: {
             ...base,
             ledger: [...base.ledger, ...newEntries],
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           highlightedIds: touchedIds,
           result: {
@@ -1116,7 +1285,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         };
       });
     },
-    [commitMutation, selectedDate]
+    [commitMutation, getAdminActor, selectedDate]
   );
 
   // -------------------------------------------------------------------------
@@ -1328,13 +1497,21 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         };
 
         let matchedDeviceName = 'PC 관제실 (Admin Desk)';
+        let matchedWorkerName = '';
         const nextDevices = base.devices.map((dev) => {
           if (deviceId && dev.id === deviceId) {
             matchedDeviceName = dev.device_name;
+            matchedWorkerName = dev.worker_name?.trim() || dev.device_name;
             return { ...dev, last_seen_at: nowIso };
           }
           return dev;
         });
+
+        const adminActor = getAdminActor();
+        const actorType = deviceId ? 'FIELD' : adminActor.actor_type;
+        const actorName = deviceId
+          ? matchedWorkerName || matchedDeviceName
+          : adminActor.actor_name;
 
         const signedText = cleanDelta > 0 ? `+${cleanDelta}` : `${cleanDelta}`;
         const catCompact = getCategoryLabel(item.category_ko, true);
@@ -1353,7 +1530,29 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
             typeof measuredWeightKg === 'number' && measuredWeightKg > 0
               ? ` · 실측 ${measuredWeightKg.toFixed(1)}kg`
               : ''
-          }${isUndo ? ' (취소 Undo)' : ''} (금일 ${newTodayQty} Bales) · ${matchedDeviceName}`,
+          }${isUndo ? ' (취소 Undo)' : ''} (금일 ${newTodayQty} Bales) · ${actorName}`,
+        };
+
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: targetDate,
+          actor_type: actorType,
+          actor_name: actorName,
+          device_id: deviceId ?? null,
+          device_name: deviceId ? matchedDeviceName : null,
+          action: isUndo ? 'PRODUCTION_UNDO' : 'PRODUCTION_DELTA',
+          item_id: item.id,
+          item_code: item.code,
+          item_name: item.name_ko,
+          category_ko: item.category_ko,
+          qty_delta: cleanDelta,
+          weight_kg:
+            typeof measuredWeightKg === 'number' && measuredWeightKg > 0
+              ? Number(measuredWeightKg.toFixed(1))
+              : item.weight_kg * Math.abs(cleanDelta),
+          summary: `[${catCompact}] ${item.code} ${item.name_ko} ${signedText} Bale (금일 ${newTodayQty} Bales)`,
+          note: newEntry.note,
         };
 
         return {
@@ -1363,6 +1562,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
             devices: nextDevices,
             ledger: [...base.ledger, newEntry],
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           highlightedIds: [item.id],
           result: {
@@ -1373,7 +1573,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         };
       });
     },
-    [commitMutation, selectedDate]
+    [commitMutation, getAdminActor, selectedDate]
   );
 
   const setTodayProductionExact = useCallback(
@@ -1616,13 +1816,21 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         }
 
         let matchedDeviceName: string | undefined;
+        let matchedWorkerName: string | undefined;
         const nextDevices = base.devices.map((dev) => {
           if (deviceId && dev.id === deviceId) {
             matchedDeviceName = dev.device_name;
+            matchedWorkerName = dev.worker_name?.trim() || dev.device_name;
             return { ...dev, last_seen_at: nowIso };
           }
           return dev;
         });
+
+        const adminActor = getAdminActor();
+        const actorType = deviceId ? 'FIELD' : adminActor.actor_type;
+        const actorName = deviceId
+          ? matchedWorkerName || matchedDeviceName || '현장 기기'
+          : adminActor.actor_name;
 
         const feedEvent: RealtimeFeedEvent = {
           id: generateEntityId('evt'),
@@ -1632,7 +1840,21 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           trash_kg: roundedKg,
           device_id: deviceId ?? undefined,
           device_name: matchedDeviceName,
-          summary: `[${getCategoryLabel(categoryKo, true)}] 쓰레기 ${updatedWeighings.length}차 계근 +${roundedKg}kg 등록 (금일 누적 ${updatedTotalKg}kg)`,
+          summary: `[${getCategoryLabel(categoryKo, true)}] 쓰레기 ${updatedWeighings.length}차 계근 +${roundedKg}kg 등록 (금일 누적 ${updatedTotalKg}kg) · ${actorName}`,
+        };
+
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: workDate,
+          actor_type: actorType,
+          actor_name: actorName,
+          device_id: deviceId ?? null,
+          device_name: matchedDeviceName ?? null,
+          action: 'TRASH_WEIGHED',
+          category_ko: categoryKo,
+          weight_kg: roundedKg,
+          summary: `[${getCategoryLabel(categoryKo, true)}] 쓰레기 ${updatedWeighings.length}차 계근 +${roundedKg}kg (누적 ${updatedTotalKg}kg)`,
         };
 
         return {
@@ -1642,12 +1864,13 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
             devices: nextDevices,
             categoryMetrics: nextMetrics,
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           result: undefined,
         };
       });
     },
-    [commitMutation]
+    [commitMutation, getAdminActor]
   );
 
   const removeTrashWeight = useCallback(
@@ -1816,11 +2039,29 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           summary: `[실사보정 (Audit)] ${item.code} ${item.name_ko} ${currentStockQty} → ${targetActual} Bales (${signedDiff})${trimmedNote ? ` · ${trimmedNote}` : ''}`,
         };
 
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: targetTxDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'QUICK_ADJUST',
+          item_id: item.id,
+          item_code: item.code,
+          item_name: item.name_ko,
+          category_ko: item.category_ko,
+          qty_delta: diff,
+          summary: `[실사보정] ${item.code} ${item.name_ko} ${currentStockQty} → ${targetActual} Bales (${signedDiff})`,
+          note: trimmedNote || undefined,
+        };
+
         return {
           nextState: {
             ...base,
             ledger: [...base.ledger, adjEntry],
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           highlightedIds: [item.id],
           result: {
@@ -1832,7 +2073,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         };
       });
     },
-    [commitMutation, selectedDate]
+    [commitMutation, getAdminActor, selectedDate]
   );
 
   // -------------------------------------------------------------------------
@@ -1881,19 +2122,33 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
             ? []
             : normalizedLines.map((l) => l.item_id);
 
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: newShipment.ship_date,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'SHIPMENT_CREATE',
+          qty_delta: newShipment.status === 'PREPARING' ? totalBales : -totalBales,
+          summary: `[${statusLabel}] ${newShipment.title} (${totalBales} Bales) 신규 등록`,
+          note: newShipment.buyer_name || undefined,
+        };
+
         return {
           nextState: {
             ...base,
             shipments: [newShipment, ...base.shipments],
             ledger: nextLedger,
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           highlightedIds: affectedItemIds,
           result: newShipment,
         };
       });
     },
-    [commitMutation]
+    [commitMutation, getAdminActor]
   );
 
   const updateShipment = useCallback(
@@ -2014,15 +2269,51 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           summary: `[${statusLabel}] ${updatedShipment.title} (${totalBales} Bales) — ${actionDesc}`,
         };
 
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: updatedShipment.ship_date,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'SHIPMENT_STATUS',
+          qty_delta: nextStatus === 'PREPARING' ? totalBales : -totalBales,
+          summary: `[${statusLabel}] ${updatedShipment.title} (${totalBales} Bales) — ${actionDesc}`,
+        };
+
         return {
           nextState: {
             ...base,
             shipments: nextShipments,
             ledger: nextLedger,
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           highlightedIds: updatedShipment.lines.map((l) => l.item_id),
           result: updatedShipment,
+        };
+      });
+    },
+    [commitMutation, getAdminActor]
+  );
+
+  const updateShipmentPackingMeta = useCallback(
+    (shipmentId: string, packingMeta: PackingListMeta): Shipment | null => {
+      return commitMutation<Shipment | null>((base) => {
+        const existing = base.shipments.find((s) => s.id === shipmentId);
+        if (!existing) return { result: null };
+        const updated: Shipment = {
+          ...existing,
+          packing_meta: packingMeta,
+        };
+        return {
+          nextState: {
+            ...base,
+            shipments: base.shipments.map((s) =>
+              s.id === shipmentId ? updated : s
+            ),
+          },
+          result: updated,
         };
       });
     },
@@ -2083,18 +2374,35 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           category_en: nextCategoryEn,
         };
 
+        const adminActor = getAdminActor();
+        const nowIso = new Date().toISOString();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          action: 'ITEM_UPDATE',
+          item_id: updatedItem.id,
+          item_code: updatedItem.code,
+          item_name: updatedItem.name_ko,
+          category_ko: updatedItem.category_ko,
+          summary: `[품목 수정] ${updatedItem.code} ${updatedItem.name_ko} (단가 $${updatedItem.unit_price} / ${updatedItem.weight_kg}kg)`,
+        };
+
         // orchestration.md 2.2 원칙: 품목 마스터 단가가 변경되어도 과거 stock_ledger의 applied_unit_price는 수정하지 않음
         return {
           nextState: {
             ...base,
             items: base.items.map((i) => (i.id === itemId ? updatedItem : i)),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           highlightedIds: [itemId],
           result: updatedItem,
         };
       });
     },
-    [commitMutation]
+    [commitMutation, getAdminActor, selectedDate]
   );
 
   const addItem = useCallback(
@@ -2175,21 +2483,27 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   const createDevicePairing = useCallback(
     ({
       deviceName,
+      workerName,
       assignedCategory,
     }: {
       deviceName: string;
+      workerName?: string;
       assignedCategory: AssignedCategory;
     }): PairedDevice => {
       return commitMutation<PairedDevice>((base) => {
         const nowIso = new Date().toISOString();
         const pin = generateUniquePin(base.devices);
+        const cleanDeviceName =
+          deviceName.trim() ||
+          `${getCategoryLabel(assignedCategory, true)} 현장 기기`;
+        const cleanWorkerName =
+          workerName?.trim() || `${cleanDeviceName.split('(')[0].trim()} 담당자`;
 
         const createdDevice: PairedDevice = {
           id: generateEntityId('dev'),
           org_id: base.organization.id,
-          device_name:
-            deviceName.trim() ||
-            `${getCategoryLabel(assignedCategory, true)} 현장 기기`,
+          device_name: cleanDeviceName,
+          worker_name: cleanWorkerName,
           assigned_category: assignedCategory,
           pairing_pin: pin,
           pin_expires_at: createPinExpiresAtIso(24),
@@ -2200,16 +2514,81 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           created_at: nowIso,
         };
 
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          device_id: createdDevice.id,
+          device_name: createdDevice.device_name,
+          action: 'DEVICE_UPDATED',
+          summary: `[신규 기기 발급] ${createdDevice.device_name} · 작업자: ${cleanWorkerName} (PIN ${pin})`,
+        };
+
         return {
           nextState: {
             ...base,
             devices: [createdDevice, ...base.devices],
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           result: createdDevice,
         };
       });
     },
-    [commitMutation]
+    [commitMutation, getAdminActor, selectedDate]
+  );
+
+  const updateDeviceWorker = useCallback(
+    (
+      deviceId: string,
+      patch: { workerName?: string; deviceName?: string }
+    ): PairedDevice | null => {
+      return commitMutation<PairedDevice | null>((base) => {
+        const existing = base.devices.find((d) => d.id === deviceId);
+        if (!existing) return { result: null };
+
+        const nowIso = new Date().toISOString();
+        const nextWorker =
+          patch.workerName !== undefined
+            ? patch.workerName.trim() || existing.worker_name || existing.device_name
+            : existing.worker_name;
+        const nextDeviceName =
+          patch.deviceName !== undefined && patch.deviceName.trim()
+            ? patch.deviceName.trim()
+            : existing.device_name;
+
+        const updated: PairedDevice = {
+          ...existing,
+          worker_name: nextWorker,
+          device_name: nextDeviceName,
+        };
+
+        const adminActor = getAdminActor();
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: adminActor.actor_type,
+          actor_name: adminActor.actor_name,
+          device_id: updated.id,
+          device_name: updated.device_name,
+          action: 'DEVICE_UPDATED',
+          summary: `[기기 담당자 수정] ${updated.device_name} → 작업자: ${nextWorker}`,
+        };
+
+        return {
+          nextState: {
+            ...base,
+            devices: base.devices.map((d) => (d.id === deviceId ? updated : d)),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
+          },
+          result: updated,
+        };
+      });
+    },
+    [commitMutation, getAdminActor, selectedDate]
   );
 
   const regenerateDevicePin = useCallback(
@@ -2298,13 +2677,27 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
           last_seen_at: nowIso,
         };
 
+        const workerLabel =
+          pairedDevice.worker_name?.trim() || pairedDevice.device_name;
         const feedEvent: RealtimeFeedEvent = {
           id: generateEntityId('evt'),
           timestamp: nowIso,
           type: 'DEVICE_PAIRED',
           device_id: pairedDevice.id,
           device_name: pairedDevice.device_name,
-          summary: `[기기 연결됨 (Online)] ${pairedDevice.device_name} · ${getCategoryLabel(pairedDevice.assigned_category, true)} 페어링 완료`,
+          summary: `[기기 연결됨 (Online)] ${workerLabel} · ${pairedDevice.device_name} (${getCategoryLabel(pairedDevice.assigned_category, true)}) 페어링 완료`,
+        };
+
+        const auditEntry: AuditLogEntry = {
+          id: generateEntityId('audit'),
+          timestamp: nowIso,
+          work_date: selectedDate,
+          actor_type: 'FIELD',
+          actor_name: workerLabel,
+          device_id: pairedDevice.id,
+          device_name: pairedDevice.device_name,
+          action: 'DEVICE_PAIRED',
+          summary: `[현장 기기 페어링 완료] ${workerLabel} (${pairedDevice.device_name})`,
         };
 
         return {
@@ -2314,6 +2707,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
               d.id === pairedDevice.id ? pairedDevice : d
             ),
             recentEvents: prependFeedEvent(base.recentEvents, feedEvent),
+            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
           },
           result: {
             ok: true,
@@ -2441,8 +2835,13 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       exchangeRateMeta,
       refreshExchangeRate,
       verifySecurityPin,
+      adminRole,
+      isAdminAuthLoaded,
+      loginAdmin,
+      logoutAdmin,
       updateOrganizationSettings,
       resetAllStocksToZero,
+      updateShipmentPackingMeta,
       selectedComputedStocks,
       highlightedItemIds: EMPTY_HIGHLIGHTS,
       getComputedStocks,
@@ -2464,6 +2863,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       updateItem,
       addItem,
       createDevicePairing,
+      updateDeviceWorker,
       regenerateDevicePin,
       pairDeviceByPin,
       getDeviceByToken,
@@ -2483,8 +2883,13 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       exchangeRateMeta,
       refreshExchangeRate,
       verifySecurityPin,
+      adminRole,
+      isAdminAuthLoaded,
+      loginAdmin,
+      logoutAdmin,
       updateOrganizationSettings,
       resetAllStocksToZero,
+      updateShipmentPackingMeta,
       selectedComputedStocks,
       getComputedStocks,
       getDailyClosing,
@@ -2505,6 +2910,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       updateItem,
       addItem,
       createDevicePairing,
+      updateDeviceWorker,
       regenerateDevicePin,
       pairDeviceByPin,
       getDeviceByToken,

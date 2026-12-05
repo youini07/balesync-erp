@@ -64,11 +64,18 @@ export function AdminSettingsModal({
     text: string;
   } | null>(null);
 
-  // 회사명 / 보안 비밀번호 변경 폼 상태
+  // 회사명 / KITA 영문 Seller / 보안 비밀번호 변경 폼 상태
   const [orgNameInput, setOrgNameInput] = useState(state.organization.name);
+  const [sellerEnNameInput, setSellerEnNameInput] = useState(
+    state.organization.seller_en_name || 'Onnuri LD Trading Co., Ltd.'
+  );
+  const [sellerEnAddrInput, setSellerEnAddrInput] = useState(
+    state.organization.seller_en_address || 'Republic of Korea'
+  );
   const [currentPinInput, setCurrentPinInput] = useState('');
   const [newPinInput, setNewPinInput] = useState('');
   const [confirmNewPinInput, setConfirmNewPinInput] = useState('');
+  const [newStaffPinInput, setNewStaffPinInput] = useState('');
   const [orgFeedback, setOrgFeedback] = useState<{
     type: 'ok' | 'error';
     text: string;
@@ -77,6 +84,12 @@ export function AdminSettingsModal({
   useEffect(() => {
     if (!open) return;
     setOrgNameInput(state.organization.name);
+    setSellerEnNameInput(
+      state.organization.seller_en_name || 'Onnuri LD Trading Co., Ltd.'
+    );
+    setSellerEnAddrInput(
+      state.organization.seller_en_address || 'Republic of Korea'
+    );
     setResetPin('');
     setResetNote('');
     setResetFeedback(null);
@@ -85,8 +98,14 @@ export function AdminSettingsModal({
     setCurrentPinInput('');
     setNewPinInput('');
     setConfirmNewPinInput('');
+    setNewStaffPinInput('');
     setOrgFeedback(null);
-  }, [open, state.organization.name]);
+  }, [
+    open,
+    state.organization.name,
+    state.organization.seller_en_address,
+    state.organization.seller_en_name,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -163,20 +182,26 @@ export function AdminSettingsModal({
     e.preventDefault();
     setOrgFeedback(null);
 
-    const wantsPinChange =
+    const wantsOwnerPinChange =
       newPinInput.trim().length > 0 || confirmNewPinInput.trim().length > 0;
-    if (wantsPinChange && newPinInput.trim() !== confirmNewPinInput.trim()) {
+    const wantsStaffPinChange = newStaffPinInput.trim().length > 0;
+
+    if (wantsOwnerPinChange && newPinInput.trim() !== confirmNewPinInput.trim()) {
       setOrgFeedback({
         type: 'error',
-        text: '새 비밀번호와 비밀번호 확인이 일치하지 않습니다.',
+        text: '새 사장님 비밀번호와 비밀번호 확인이 일치하지 않습니다.',
       });
       return;
     }
 
     const res = updateOrganizationSettings({
       name: orgNameInput,
-      currentPin: wantsPinChange ? currentPinInput : undefined,
-      newPin: wantsPinChange ? newPinInput : undefined,
+      sellerEnName: sellerEnNameInput,
+      sellerEnAddress: sellerEnAddrInput,
+      currentPin:
+        wantsOwnerPinChange || wantsStaffPinChange ? currentPinInput : undefined,
+      newPin: wantsOwnerPinChange ? newPinInput : undefined,
+      newStaffPin: wantsStaffPinChange ? newStaffPinInput : undefined,
     });
 
     if (!res.ok) {
@@ -190,11 +215,13 @@ export function AdminSettingsModal({
     setCurrentPinInput('');
     setNewPinInput('');
     setConfirmNewPinInput('');
+    setNewStaffPinInput('');
     setOrgFeedback({
       type: 'ok',
-      text: wantsPinChange
-        ? '회사명 및 보안 비밀번호가 안전하게 변경되었습니다.'
-        : '회사명이 저장되었습니다.',
+      text:
+        wantsOwnerPinChange || wantsStaffPinChange
+          ? '회사 정보 및 보안 비밀번호가 안전하게 변경되었습니다.'
+          : '회사명 및 KITA 영문 Seller 정보가 저장되었습니다.',
     });
   };
 
@@ -464,39 +491,67 @@ export function AdminSettingsModal({
             </>
           ) : (
             <form onSubmit={handleSaveOrgSettings} className="space-y-4">
-              {/* 회사명 설정 */}
+              {/* 회사명 & KITA 영문 Seller 정보 설정 */}
               <div className="lx-sub rounded-xl p-4 space-y-2.5">
                 <div className="text-xs font-extrabold flex items-center gap-1.5">
                   <Building2 className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
-                  <span>업체명 설정 (Organization Name)</span>
+                  <span>업체명 및 영문 Seller 정보 (Organization &amp; KITA Seller)</span>
                 </div>
-                <input
-                  type="text"
-                  required
-                  value={orgNameInput}
-                  onChange={(e) => setOrgNameInput(e.target.value)}
-                  placeholder="예: 온누리엘디 무역 (Onnuri LD Trading)"
-                  className="lx-input w-full h-9 px-3 text-xs font-bold"
-                />
-                <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  좌측 사이드바 브랜드 하단 및 엑셀 보고서(일일총계·현재고현황)의 업체명에 즉시 반영됩니다.
-                </p>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
+                    화면/엑셀 표시 회사명 (Organization Name)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orgNameInput}
+                    onChange={(e) => setOrgNameInput(e.target.value)}
+                    placeholder="예: 온누리엘디 무역 (Onnuri LD Trading)"
+                    className="lx-input w-full h-9 px-3 text-xs font-bold"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
+                      KITA ① Seller 영문 상호
+                    </label>
+                    <input
+                      type="text"
+                      value={sellerEnNameInput}
+                      onChange={(e) => setSellerEnNameInput(e.target.value)}
+                      placeholder="Onnuri LD Trading Co., Ltd."
+                      className="lx-input w-full h-9 px-3 text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
+                      KITA ① Seller 영문 주소·연락처
+                    </label>
+                    <input
+                      type="text"
+                      value={sellerEnAddrInput}
+                      onChange={(e) => setSellerEnAddrInput(e.target.value)}
+                      placeholder="예: 123 Gongdan-ro, Siheung, Gyeonggi, Korea"
+                      className="lx-input w-full h-9 px-3 text-xs"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* 보안 비밀번호 변경 */}
               <div className="lx-sub rounded-xl p-4 space-y-3">
                 <div className="text-xs font-extrabold flex items-center gap-1.5">
                   <KeyRound className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
-                  <span>보안 비밀번호 변경 (Change Security Password)</span>
+                  <span>로그인 &amp; 보안 비밀번호 변경 (Owner &amp; Staff PIN)</span>
                 </div>
                 <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  변경하지 않으려면 아래 칸을 비워둔 채 회사명만 저장하세요. (초기 기본값: <code>1234</code>)
+                  변경하지 않으려면 아래 칸을 비워두세요. (초기 기본값: 사장님 <code>1234</code> · 사무직원 <code>0000</code>)
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
-                      현재 비밀번호
+                      현재 사장님 비밀번호 (변경 시 필수)
                     </label>
                     <input
                       type="password"
@@ -509,20 +564,33 @@ export function AdminSettingsModal({
                   </div>
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
-                      새 비밀번호 (4~12자)
+                      새 사무직원 비밀번호 (초기 0000)
                     </label>
                     <input
                       type="password"
-                      value={newPinInput}
-                      onChange={(e) => setNewPinInput(e.target.value)}
-                      placeholder="새 비밀번호"
+                      value={newStaffPinInput}
+                      onChange={(e) => setNewStaffPinInput(e.target.value)}
+                      placeholder="변경 시 입력 (4~12자)"
                       autoComplete="new-password"
                       className="lx-input w-full h-9 px-2.5 text-xs font-mono"
                     />
                   </div>
                   <div className="space-y-1">
                     <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
-                      새 비밀번호 확인
+                      새 사장님 비밀번호 (4~12자)
+                    </label>
+                    <input
+                      type="password"
+                      value={newPinInput}
+                      onChange={(e) => setNewPinInput(e.target.value)}
+                      placeholder="새 사장님 비밀번호"
+                      autoComplete="new-password"
+                      className="lx-input w-full h-9 px-2.5 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold" style={{ color: 'var(--ux-ink-2)' }}>
+                      새 사장님 비밀번호 확인
                     </label>
                     <input
                       type="password"

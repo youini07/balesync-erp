@@ -6,19 +6,24 @@ import { usePathname } from 'next/navigation';
 import {
   Boxes,
   Calendar,
+  ClipboardList,
   Columns2,
   Download,
   ExternalLink,
   Factory,
+  LogOut,
   Menu,
   RefreshCw,
   Settings,
+  ShieldCheck,
   Ship,
   Smartphone,
   Tags,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { LucianThemeToggle } from '@/components/lucian';
+import { AdminLoginGate } from '@/components/admin/auth/AdminLoginGate';
 import { AdminSettingsModal } from '@/components/admin/settings/AdminSettingsModal';
 import { useBaleSync } from '@/lib/store/balesync-store';
 import type { CurrencyCode } from '@/types/balesync';
@@ -45,6 +50,7 @@ const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
   '/admin/shipments': { ko: '컨테이너 출고/선적', en: 'Container & Shipment' },
   '/admin/items': { ko: '품목 및 단가표', en: 'Item & Price Master' },
   '/admin/devices': { ko: '현장 기기 페어링', en: 'Device Pairing' },
+  '/admin/logs': { ko: '작업자별 입력 로그', en: 'Worker Audit Logs' },
 };
 
 export default function AdminLayout({
@@ -57,6 +63,9 @@ export default function AdminLayout({
     state,
     isHydrated,
     syncMode,
+    adminRole,
+    isAdminAuthLoaded,
+    logoutAdmin,
     selectedDate,
     setSelectedDate,
     currency,
@@ -102,10 +111,12 @@ export default function AdminLayout({
       activeItems: state.items.filter((i) => i.is_active).length,
       onlineDevices,
       totalActiveDevices: activeDevices.length,
+      auditLogCount: (state.auditLogs ?? []).length,
     };
   }, [
     dailyClosing.press_total_bales,
     selectedComputedStocks,
+    state.auditLogs,
     state.devices,
     state.items,
     state.shipments.length,
@@ -151,6 +162,13 @@ export default function AdminLayout({
         en: 'Device Pairing',
         icon: Smartphone,
         countText: `${navStats.onlineDevices}/${navStats.totalActiveDevices}`,
+      },
+      {
+        href: '/admin/logs',
+        ko: '작업자별 입력 로그',
+        en: 'Worker Audit Logs',
+        icon: ClipboardList,
+        countText: `${navStats.auditLogCount}`,
       },
     ],
     [navStats]
@@ -214,6 +232,23 @@ export default function AdminLayout({
     formattedExchangeRate,
     state.organization.exchange_rate_updated_at,
   ]);
+
+  if (!isAdminAuthLoaded) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center text-xs"
+        style={{ background: 'var(--ux-page)', color: 'var(--ux-ink-3)' }}
+      >
+        관리자 인증 상태를 확인하는 중...
+      </div>
+    );
+  }
+
+  if (!adminRole) {
+    return <AdminLoginGate />;
+  }
+
+  const isOwner = adminRole === 'OWNER';
 
   return (
     <div
@@ -288,7 +323,24 @@ export default function AdminLayout({
             const isActive =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
 
-            return (
+            if (!isAdminAuthLoaded) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center text-xs"
+        style={{ background: 'var(--ux-page)', color: 'var(--ux-ink-3)' }}
+      >
+        관리자 인증 상태를 확인하는 중...
+      </div>
+    );
+  }
+
+  if (!adminRole) {
+    return <AdminLoginGate />;
+  }
+
+  const isOwner = adminRole === 'OWNER';
+
+  return (
               <Link
                 key={item.href}
                 href={item.href}
@@ -393,16 +445,26 @@ export default function AdminLayout({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            title="관리자 설정 · 재고 0 리셋 · 보안 비밀번호 (Admin Settings)"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors cursor-pointer hover:opacity-80 font-semibold"
-            style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink)' }}
-          >
-            <Settings className="w-3 h-3" />
-            <span>설정</span>
-          </button>
+          {isOwner ? (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              title="관리자 설정 · 재고 0 리셋 · 보안 비밀번호 (Owner Only)"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors cursor-pointer hover:opacity-80 font-semibold"
+              style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink)' }}
+            >
+              <Settings className="w-3 h-3" />
+              <span>설정</span>
+            </button>
+          ) : (
+            <span
+              title="설정 메뉴는 사장님(Owner) 권한 전용입니다"
+              className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold"
+              style={{ background: 'var(--ux-surface-2)', color: 'var(--ux-ink-3)' }}
+            >
+              직원 모드
+            </span>
+          )}
         </div>
       </aside>
 
@@ -467,7 +529,24 @@ export default function AdminLayout({
             >
               {(['USD', 'KRW'] as const).map((c) => {
                 const active = currency === c;
-                return (
+                if (!isAdminAuthLoaded) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center text-xs"
+        style={{ background: 'var(--ux-page)', color: 'var(--ux-ink-3)' }}
+      >
+        관리자 인증 상태를 확인하는 중...
+      </div>
+    );
+  }
+
+  if (!adminRole) {
+    return <AdminLoginGate />;
+  }
+
+  const isOwner = adminRole === 'OWNER';
+
+  return (
                   <button
                     key={c}
                     type="button"
@@ -523,6 +602,31 @@ export default function AdminLayout({
 
             {/* Lucian #447 낮밤 다크/라이트 테마 스위치 */}
             <LucianThemeToggle />
+
+            {/* 현재 로그인 역할 배지 + 로그아웃 */}
+            <div
+              className="hidden lg:inline-flex items-center gap-1.5 h-8 pl-2.5 pr-1 rounded-[10px] text-[11px] font-bold"
+              style={{
+                background: isOwner ? 'var(--ux-accent-soft)' : 'var(--ux-mint-soft)',
+                color: isOwner ? 'var(--ux-accent)' : 'var(--ux-mint)',
+              }}
+            >
+              {isOwner ? (
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isOwner ? '사장님' : '사무직원'}</span>
+              <button
+                type="button"
+                onClick={logoutAdmin}
+                title="로그아웃 (Sign Out)"
+                className="p-1 rounded-md hover:opacity-80 cursor-pointer"
+                style={{ color: 'inherit' }}
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
             {/* 현장 화면 열기 + 분할 프리뷰 */}
             <div className="inline-flex items-center">

@@ -405,7 +405,9 @@ export default function FieldWorkPage() {
               style={{ background: 'var(--ux-mint)' }}
             />
             <span className="text-sm font-bold truncate">
-              {activeDevice.device_name}
+              {activeDevice.worker_name?.trim()
+                ? `${activeDevice.worker_name} · ${activeDevice.device_name}`
+                : activeDevice.device_name}
             </span>
             <span
               className="text-[11px] font-mono shrink-0"

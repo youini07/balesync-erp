@@ -4,6 +4,7 @@ import React, { startTransition, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  FileText,
   Pencil,
   Plus,
   Search,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LucianPillTabs, type LucianPillTabItem } from '@/components/lucian';
 import { SHIPMENT_STATUS_META } from '@/constants/categories';
+import { PackingListModal } from '@/components/admin/shipments/PackingListModal';
 import { ShipmentComposerModal } from '@/components/admin/shipments/ShipmentComposerModal';
 import { useBaleSync } from '@/lib/store/balesync-store';
 import { formatCurrency } from '@/lib/utils/format';
@@ -37,6 +39,7 @@ export default function AdminShipmentsPage() {
     createShipment,
     updateShipment,
     updateShipmentStatus,
+    updateShipmentPackingMeta,
     deleteShipment,
   } = useBaleSync();
 
@@ -45,7 +48,13 @@ export default function AdminShipmentsPage() {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingShipment, setEditingShipment] = useState<Shipment | null>(null);
+  const [packingShipmentId, setPackingShipmentId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const packingShipment = useMemo(
+    () => state.shipments.find((s) => s.id === packingShipmentId) ?? null,
+    [packingShipmentId, state.shipments]
+  );
 
   const itemById = useMemo(() => {
     const map = new Map<string, BaleItem>();
@@ -312,6 +321,19 @@ export default function AdminShipmentsPage() {
 
                     <button
                       type="button"
+                      onClick={() => setPackingShipmentId(shipment.id)}
+                      title="KITA 공식 영문 패킹리스트 미리보기 / 인쇄 / 엑셀 출력"
+                      className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                    >
+                      <FileText
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: 'var(--ux-accent)' }}
+                      />
+                      <span>Packing List</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => {
                         setEditingShipment(shipment);
                         setComposerOpen(true);
@@ -441,6 +463,20 @@ export default function AdminShipmentsPage() {
           updateShipment(shipmentId, patch);
           setComposerOpen(false);
           setEditingShipment(null);
+        }}
+      />
+      <PackingListModal
+        shipment={packingShipment}
+        sellerName={
+          state.organization.seller_en_name || 'Onnuri LD Trading Co., Ltd.'
+        }
+        sellerAddress={
+          state.organization.seller_en_address || 'Republic of Korea'
+        }
+        itemById={itemById}
+        onClose={() => setPackingShipmentId(null)}
+        onSaveMeta={(shipmentId, meta) => {
+          updateShipmentPackingMeta(shipmentId, meta);
         }}
       />
     </div>

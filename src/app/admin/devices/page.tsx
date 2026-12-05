@@ -8,11 +8,13 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldOff,
   Smartphone,
   Tablet,
+  UserRound,
   Wifi,
   X,
 } from 'lucide-react';
@@ -59,8 +61,13 @@ function formatShortTime(iso: string | null): string {
  * - PC의 실제 Wi-Fi/LAN IPv4를 자동 감지해 Lucian #478 QR 공유 카드에 인코딩합니다.
  */
 export default function AdminDevicesPage() {
-  const { state, createDevicePairing, regenerateDevicePin, revokeDevice } =
-    useBaleSync();
+  const {
+    state,
+    createDevicePairing,
+    updateDeviceWorker,
+    regenerateDevicePin,
+    revokeDevice,
+  } = useBaleSync();
 
   const [networkInfo, setNetworkInfo] = useState<NetworkInfoResponse | null>(null);
   const [qrBaseUrl, setQrBaseUrl] = useState<string>('');
@@ -69,7 +76,10 @@ export default function AdminDevicesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [deviceNameInput, setDeviceNameInput] = useState('');
+  const [workerNameInput, setWorkerNameInput] = useState('');
   const [assignedCatInput, setAssignedCatInput] = useState<AssignedCategory>('ALL');
+  const [editingWorkerDeviceId, setEditingWorkerDeviceId] = useState<string | null>(null);
+  const [editingWorkerDraft, setEditingWorkerDraft] = useState('');
   const [copiedPin, setCopiedPin] = useState(false);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
 
@@ -145,11 +155,13 @@ export default function AdminDevicesPage() {
     e.preventDefault();
     const created = createDevicePairing({
       deviceName: deviceNameInput.trim() || '현장 태블릿 (Field Tablet)',
+      workerName: workerNameInput.trim() || undefined,
       assignedCategory: assignedCatInput,
     });
     setSelectedId(created.id);
     setModalOpen(false);
     setDeviceNameInput('');
+    setWorkerNameInput('');
   };
 
   const onlineCount = state.devices.filter((d) => d.is_active && d.is_paired).length;
@@ -239,6 +251,7 @@ export default function AdminDevicesPage() {
             type="button"
             onClick={() => {
               setDeviceNameInput('');
+              setWorkerNameInput('');
               setAssignedCatInput('ALL');
               setModalOpen(true);
             }}
@@ -310,6 +323,7 @@ export default function AdminDevicesPage() {
               <thead>
                 <tr className="lx-table-head text-[11px]">
                   <th className="py-2.5 px-4 font-semibold">기기명 (Device)</th>
+                  <th className="py-2.5 px-3 font-semibold">담당 작업자 (Worker)</th>
                   <th className="py-2.5 px-3 font-semibold">담당 파트 (Category)</th>
                   <th className="py-2.5 px-3 font-semibold">상태 (Status)</th>
                   <th className="py-2.5 px-3 font-semibold">6자리 PIN</th>
@@ -345,6 +359,69 @@ export default function AdminDevicesPage() {
                           />
                           <span className="font-semibold">{dev.device_name}</span>
                         </div>
+                      </td>
+                      <td
+                        className="py-3 px-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {editingWorkerDeviceId === dev.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editingWorkerDraft}
+                              onChange={(e) => setEditingWorkerDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  updateDeviceWorker(dev.id, {
+                                    workerName: editingWorkerDraft,
+                                  });
+                                  setEditingWorkerDeviceId(null);
+                                }
+                                if (e.key === 'Escape') {
+                                  setEditingWorkerDeviceId(null);
+                                }
+                              }}
+                              className="lx-input h-7 w-28 px-2 text-xs font-semibold"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateDeviceWorker(dev.id, {
+                                  workerName: editingWorkerDraft,
+                                });
+                                setEditingWorkerDeviceId(null);
+                              }}
+                              className="lx-btn-primary h-7 px-2 text-[11px] cursor-pointer"
+                            >
+                              저장
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingWorkerDeviceId(dev.id);
+                              setEditingWorkerDraft(dev.worker_name ?? '');
+                            }}
+                            title="클릭하여 담당 작업자 이름 수정 (Edit Worker Name)"
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-bold cursor-pointer hover:opacity-80"
+                            style={{
+                              background: 'var(--ux-surface-2)',
+                              color: 'var(--ux-ink)',
+                            }}
+                          >
+                            <UserRound
+                              className="w-3 h-3 shrink-0"
+                              style={{ color: 'var(--ux-accent)' }}
+                            />
+                            <span>{dev.worker_name || '미지정'}</span>
+                            <Pencil
+                              className="w-2.5 h-2.5 shrink-0"
+                              style={{ color: 'var(--ux-ink-3)' }}
+                            />
+                          </button>
+                        )}
                       </td>
                       <td className="py-3 px-3" style={{ color: 'var(--ux-ink-2)' }}>
                         {getCategoryLabel(dev.assigned_category, true)}
@@ -584,6 +661,23 @@ export default function AdminDevicesPage() {
                   placeholder="예: 2번 압축기 태블릿, 상의팀 스마트폰"
                   className="lx-input w-full h-9 px-3 text-sm"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold">
+                  담당 현장 작업자 이름 (Worker Name)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={workerNameInput}
+                  onChange={(e) => setWorkerNameInput(e.target.value)}
+                  placeholder="예: 김철수 반장, Somchai, 박민수"
+                  className="lx-input w-full h-9 px-3 text-sm"
+                />
+                <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
+                  작업 로그(/admin/logs)에 누가 몇 시 몇 분 몇 초에 입력했는지 이 이름으로 기록됩니다.
+                </p>
               </div>
 
               <div className="space-y-1.5">

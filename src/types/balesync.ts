@@ -23,6 +23,62 @@ export type ShipmentStatus = 'PREPARING' | 'OUTBOUND' | 'SHIPPED';
 
 export type LedgerTxType = 'PRODUCTION' | 'SHIPMENT' | 'ADJUSTMENT';
 
+export type AdminRole = 'OWNER' | 'STAFF';
+
+export type AuditActionType =
+  | 'PRODUCTION_DELTA'
+  | 'PRODUCTION_UNDO'
+  | 'TRASH_WEIGHED'
+  | 'QUICK_ADJUST'
+  | 'STOCK_RESET'
+  | 'SHIPMENT_CREATE'
+  | 'SHIPMENT_UPDATE'
+  | 'SHIPMENT_STATUS'
+  | 'SHIPMENT_DELETE'
+  | 'ITEM_UPDATE'
+  | 'DEVICE_PAIRED'
+  | 'DEVICE_UPDATED';
+
+/** KITA 표준 영문 PACKING LIST (18개 공식 항목) 확장 메타 정보 */
+export interface PackingListMeta {
+  invoice_no: string;
+  invoice_date: string;
+  consignee_name: string;
+  consignee_address: string;
+  notify_party: string;
+  buyer_address: string;
+  departure_date: string;
+  vessel_flight: string;
+  port_of_loading: string;
+  final_destination: string;
+  other_references: string;
+  shipping_marks: string;
+  tare_per_bale_kg: number;
+  measurement_cbm: string;
+  signed_by: string;
+}
+
+/** 초단위 작업자/기기별 감사 로그 (Audit Log) */
+export interface AuditLogEntry {
+  id: string;
+  /** ISO 8601 타임스탬프 (표시 시 YYYY-MM-DD HH:mm:ss 초단위 포맷) */
+  timestamp: string;
+  work_date: string;
+  actor_type: 'FIELD' | 'OWNER' | 'STAFF';
+  actor_name: string;
+  device_id?: string | null;
+  device_name?: string | null;
+  action: AuditActionType;
+  item_id?: string | null;
+  item_code?: string | null;
+  item_name?: string | null;
+  category_ko?: CategoryKo | null;
+  qty_delta?: number | null;
+  weight_kg?: number | null;
+  summary: string;
+  note?: string;
+}
+
 /** 1. organizations (업체 마스터) */
 export interface Organization {
   id: string;
@@ -32,8 +88,14 @@ export interface Organization {
   exchange_rate_krw: number;
   /** 마지막 실시간 환율 동기화 시각 (ISO 문자열, 선택) */
   exchange_rate_updated_at?: string | null;
-  /** 관리자 보안 비밀번호 (재고 전체 0 리셋·초기화 보호용, 기본값 '1234') */
+  /** 관리자(사장님) 보안 비밀번호 (로그인·재고 0 리셋·설정 보호용, 기본값 '1234') */
   security_pin?: string;
+  /** 사무직원 로그인 비밀번호 (기본값 '0000') */
+  staff_pin?: string;
+  /** KITA 영문 PACKING LIST ① Seller 영문 업체명 */
+  seller_en_name?: string;
+  /** KITA 영문 PACKING LIST ① Seller 영문 주소·연락처 */
+  seller_en_address?: string;
   created_at: string;
 }
 
@@ -42,6 +104,8 @@ export interface PairedDevice {
   id: string;
   org_id: string;
   device_name: string;
+  /** 이 기기를 사용하는 현장 담당 작업자 이름 (예: 김철수 반장, Somchai) */
+  worker_name?: string;
   /** 담당 카테고리 ('ALL' 또는 특정 파트 한글 코드) */
   assigned_category: AssignedCategory;
   /** 6자리 숫자 페어링 PIN 코드 */
@@ -126,6 +190,8 @@ export interface Shipment {
   shipped_at: string | null;
   memo: string;
   lines: ShipmentLineItem[];
+  /** KITA 영문 PACKING LIST 출력용 무역 서류 메타 정보 (선택) */
+  packing_meta?: PackingListMeta;
   created_at: string;
 }
 
@@ -182,6 +248,8 @@ export interface BaleSyncStateSnapshot {
   shipments: Shipment[];
   ledger: StockLedgerEntry[];
   recentEvents: RealtimeFeedEvent[];
+  /** 초단위 작업자/기기별 영구 감사 로그 (최대 5,000건 슬라이딩 보관) */
+  auditLogs?: AuditLogEntry[];
 }
 
 /** 품목별 실시간 계산 뷰 모델 */

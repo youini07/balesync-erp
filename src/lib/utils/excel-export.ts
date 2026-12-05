@@ -5,11 +5,15 @@ import {
   CLOSING_STATUS_META,
 } from '@/constants/categories';
 import type {
+  AuditLogEntry,
+  BaleItem,
   CategoryKo,
   ComputedItemStock,
   CurrencyCode,
   DailyCategoryMetric,
   DailyClosing,
+  PackingListMeta,
+  Shipment,
 } from '@/types/balesync';
 import {
   DEFAULT_EXCHANGE_RATE_KRW,
@@ -435,4 +439,216 @@ export async function exportInventoryExcel({
   );
 
   XLSX.writeFile(workbook, `BaleSync_현재고현황_${workDate}.xlsx`);
+}
+
+export interface ExportAuditLogsExcelParams {
+  logs: AuditLogEntry[];
+  orgName?: string;
+  dateLabel?: string;
+}
+
+/**
+ * 3. 작업자/기기별 초단위 감사 로그 엑셀 다운로드
+ */
+export async function exportAuditLogsExcel({
+  logs,
+  orgName = '온누리엘디 무역 (Onnuri LD Trading)',
+  dateLabel = 'ALL',
+}: ExportAuditLogsExcelParams): Promise<void> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  const formatTs = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+      d.getHours()
+    )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+
+  const rows: (string | number)[][] = [
+    ['온누리엘디 무역 · BaleSync ERP 작업자별 초단위 입력 로그 (Worker Audit Logs)'],
+    ['업체명 (Organization)', orgName, '조회범위 (Scope)', dateLabel, '총 건수', logs.length],
+    [],
+    [
+      '입력 일시 (YYYY-MM-DD HH:mm:ss)',
+      '기준일 (Work Date)',
+      '구분 (Actor Role)',
+      '작업자명 (Worker)',
+      '사용 기기 (Device)',
+      '행위 유형 (Action)',
+      '품목코드 (Code)',
+      '품목명 (Item)',
+      '수량 변동 (Bales)',
+      '중량 (kg)',
+      '상세 내역 (Summary)',
+      '메모 (Note)',
+    ],
+    ...logs.map((l) => [
+      formatTs(l.timestamp),
+      l.work_date,
+      l.actor_type === 'FIELD'
+        ? '현장 작업자 (Field)'
+        : l.actor_type === 'STAFF'
+          ? '사무직원 (Staff)'
+          : '사장님 (Owner)',
+      l.actor_name,
+      l.device_name ?? '사무실 PC',
+      l.action,
+      l.item_code ?? '',
+      l.item_name ?? '',
+      l.qty_delta ?? '',
+      l.weight_kg ?? '',
+      l.summary,
+      l.note ?? '',
+    ]),
+  ];
+
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet['!cols'] = [
+    { wch: 22 },
+    { wch: 13 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 28 },
+    { wch: 18 },
+    { wch: 14 },
+    { wch: 22 },
+    { wch: 14 },
+    { wch: 12 },
+    { wch: 44 },
+    { wch: 26 },
+  ];
+
+  XLSX.utils.book_append_sheet(workbook, sheet, '작업로그 (Audit Logs)');
+  XLSX.writeFile(workbook, `BaleSync_작업로그_${dateLabel}.xlsx`);
+}
+
+export interface ExportKitaPackingListExcelParams {
+  shipment: Shipment;
+  meta: PackingListMeta;
+  sellerName: string;
+  sellerAddress: string;
+  itemById: Map<string, BaleItem>;
+}
+
+/**
+ * 4. KITA(한국무역협회) 공식 표준 18개 항목 영문 PACKING LIST 엑셀 다운로드
+ */
+export async function exportKitaPackingListExcel({
+  shipment,
+  meta,
+  sellerName,
+  sellerAddress,
+  itemById,
+}: ExportKitaPackingListExcelParams): Promise<void> {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  let totalBales = 0;
+  let totalNetKg = 0;
+  let totalGrossKg = 0;
+
+  const lineRows: (string | number)[][] = shipment.lines.map((line, idx) => {
+    const item = itemById.get(line.item_id);
+    const unitWeight = item?.weight_kg ?? 0;
+    const netKg = Number((line.qty * unitWeight).toFixed(2));
+    const grossKg = Number(
+      (netKg + line.qty * Math.max(0, Number(meta.tare_per_bale_kg) || 0)).toFixed(2)
+    );
+    totalBales += line.qty;
+    totalNetKg += netKg;
+    totalGrossKg += grossKg;
+
+    const desc = item
+      ? `${item.name_en} (${item.code}, ${unitWeight}kg/Bale)`
+      : line.item_id;
+
+    return [
+      idx === 0 ? meta.shipping_marks : '',
+      `${line.qty} Bales`,
+      desc,
+      netKg,
+      grossKg,
+      idx === 0 ? meta.measurement_cbm : '',
+    ];
+  });
+
+  const rows: (string | number)[][] = [
+    ['PACKING LIST'],
+    [],
+    ['① Seller', '', '', '⑧ Invoice No. and date', '', ''],
+    [
+      `${sellerName}\n${sellerAddress}`,
+      '',
+      '',
+      `${meta.invoice_no}   ${meta.invoice_date}`,
+      '',
+      '',
+    ],
+    ['② Consignee (or For account & risk of Messrs.)', '', '', '⑨ Buyer (if other than consignee)', '', ''],
+    [
+      `${meta.consignee_name}\n${meta.consignee_address}`,
+      '',
+      '',
+      `${shipment.buyer_name || meta.consignee_name}\n${meta.buyer_address || meta.consignee_address}`,
+      '',
+      '',
+    ],
+    ['③ Notify Party', '', '', '⑩ Other references', '', ''],
+    [meta.notify_party || 'Same as above.', '', '', meta.other_references, '', ''],
+    ['④ Departure date', meta.departure_date, '', 'Container No.', shipment.container_no || '-', ''],
+    ['⑤ Vessel/flight', meta.vessel_flight || '-', '⑥ From', meta.port_of_loading, '⑦ To', meta.final_destination],
+    [],
+    [
+      '⑪ Shipping Marks',
+      '⑫ No. & kind of packages',
+      '⑬ Goods description',
+      '⑭ Quantity / Net Weight (kg)',
+      '⑮ Gross Weight (kg)',
+      '⑰ Measurement',
+    ],
+    ...lineRows,
+    [
+      'TOTAL',
+      `${totalBales.toLocaleString('en-US')} Bales`,
+      `${shipment.lines.length} Items (Used Clothing Bales)`,
+      Number(totalNetKg.toFixed(2)),
+      Number(totalGrossKg.toFixed(2)),
+      meta.measurement_cbm,
+    ],
+    ['////////////////////////////////////////////////////////////////////////////////////////////////////'],
+    [],
+    ['', '', '', 'Signed by (⑱)', meta.signed_by || sellerName, ''],
+  ];
+
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+    { s: { r: 2, c: 0 }, e: { r: 2, c: 2 } },
+    { s: { r: 2, c: 3 }, e: { r: 2, c: 5 } },
+    { s: { r: 3, c: 0 }, e: { r: 3, c: 2 } },
+    { s: { r: 3, c: 3 }, e: { r: 3, c: 5 } },
+    { s: { r: 4, c: 0 }, e: { r: 4, c: 2 } },
+    { s: { r: 4, c: 3 }, e: { r: 4, c: 5 } },
+    { s: { r: 5, c: 0 }, e: { r: 5, c: 2 } },
+    { s: { r: 5, c: 3 }, e: { r: 5, c: 5 } },
+    { s: { r: 6, c: 0 }, e: { r: 6, c: 2 } },
+    { s: { r: 6, c: 3 }, e: { r: 6, c: 5 } },
+    { s: { r: 7, c: 0 }, e: { r: 7, c: 2 } },
+    { s: { r: 7, c: 3 }, e: { r: 7, c: 5 } },
+  ];
+  sheet['!cols'] = [
+    { wch: 24 },
+    { wch: 20 },
+    { wch: 38 },
+    { wch: 20 },
+    { wch: 18 },
+    { wch: 16 },
+  ];
+
+  XLSX.utils.book_append_sheet(workbook, sheet, 'PACKING LIST');
+  const safeInv = (meta.invoice_no || shipment.ship_date).replace(/[^a-zA-Z0-9_-]/g, '_');
+  XLSX.writeFile(workbook, `PACKING_LIST_${safeInv}.xlsx`);
 }

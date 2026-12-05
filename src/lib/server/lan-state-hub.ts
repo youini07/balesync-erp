@@ -51,10 +51,13 @@ function isValidSnapshot(candidate: unknown): candidate is BaleSyncStateSnapshot
 }
 
 const DEFAULT_ORG_NAME = '온누리엘디 무역 (Onnuri LD Trading)';
+const DEFAULT_SELLER_EN_NAME = 'Onnuri LD Trading Co., Ltd.';
+const DEFAULT_SELLER_EN_ADDRESS = 'Republic of Korea';
 const DEFAULT_SECURITY_PIN = '1234';
+const DEFAULT_STAFF_PIN = '0000';
 
 /**
- * 기존 영속 파일에 남아있는 옛 데모 회사명 및 누락된 보안 비밀번호를 무손실 마이그레이션합니다.
+ * 기존 영속 파일에 남아있는 옛 데모 회사명 및 누락된 보안/작업자/로그 필드를 무손실 마이그레이션합니다.
  */
 function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapshot {
   const rawName = snapshot.organization?.name ?? '';
@@ -65,10 +68,23 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
 
   const nextName = shouldMigrateName ? DEFAULT_ORG_NAME : rawName;
   const nextPin = snapshot.organization?.security_pin?.trim() || DEFAULT_SECURITY_PIN;
+  const nextStaffPin = snapshot.organization?.staff_pin?.trim() || DEFAULT_STAFF_PIN;
+  const nextSellerEnName =
+    snapshot.organization?.seller_en_name?.trim() || DEFAULT_SELLER_EN_NAME;
+  const nextSellerEnAddress =
+    snapshot.organization?.seller_en_address?.trim() || DEFAULT_SELLER_EN_ADDRESS;
+
+  const needsDeviceMigration = snapshot.devices.some((d) => !d.worker_name?.trim());
+  const needsAuditMigration = !Array.isArray(snapshot.auditLogs);
 
   if (
     nextName === snapshot.organization.name &&
-    nextPin === snapshot.organization.security_pin
+    nextPin === snapshot.organization.security_pin &&
+    nextStaffPin === snapshot.organization.staff_pin &&
+    nextSellerEnName === snapshot.organization.seller_en_name &&
+    nextSellerEnAddress === snapshot.organization.seller_en_address &&
+    !needsDeviceMigration &&
+    !needsAuditMigration
   ) {
     return snapshot;
   }
@@ -79,7 +95,18 @@ function normalizeSnapshot(snapshot: BaleSyncStateSnapshot): BaleSyncStateSnapsh
       ...snapshot.organization,
       name: nextName,
       security_pin: nextPin,
+      staff_pin: nextStaffPin,
+      seller_en_name: nextSellerEnName,
+      seller_en_address: nextSellerEnAddress,
     },
+    devices: needsDeviceMigration
+      ? snapshot.devices.map((d) =>
+          d.worker_name?.trim()
+            ? d
+            : { ...d, worker_name: `${d.device_name.split('(')[0].trim()} 담당자` }
+        )
+      : snapshot.devices,
+    auditLogs: Array.isArray(snapshot.auditLogs) ? snapshot.auditLogs : [],
   };
 }
 
