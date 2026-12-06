@@ -11,6 +11,8 @@ import React, {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  Check,
+  Lock,
   LogOut,
   PackagePlus,
   RotateCcw,
@@ -20,6 +22,7 @@ import {
 } from 'lucide-react';
 import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import { BaleCounterCard } from '@/components/field/BaleCounterCard';
+import { FieldTodayActivityList } from '@/components/field/FieldTodayActivityList';
 import {
   clearStoredDeviceToken,
   readStoredDeviceToken,
@@ -28,22 +31,36 @@ import { TrashScalePanel } from '@/components/field/TrashScalePanel';
 import { ScaleWeighPopup } from '@/components/field/ScaleWeighPopup';
 import {
   LucianBottomTabBar,
-  LucianPillTabs,
   LucianUndoToast,
   type LucianBottomTabItem,
-  type LucianPillTabItem,
   type LucianToastItem,
 } from '@/components/lucian';
-import { CATEGORIES } from '@/constants/categories';
+import { getCategoryLabel } from '@/constants/categories';
 import { useBaleSync, useHighlightedItemIds } from '@/lib/store/balesync-store';
 import { matchesItemQuery } from '@/lib/utils/choseong';
 import { MobileLangSwitch, useMobileLang } from '@/lib/utils/mobile-i18n';
 import type {
-  AssignedCategory,
   BaleItem,
   CategoryKo,
+  ComputedItemStock,
   WifiScaleTelemetry,
 } from '@/types/balesync';
+
+/**
+ * 검색 시 코드 완전 일치 → 코드 접두 일치 → 하이픈 제거 일치 순으로 최상단에 노출합니다.
+ */
+function rankStockMatch(stock: ComputedItemStock, rawQuery: string): number {
+  const q = rawQuery.trim().toLowerCase();
+  const qNorm = q.replace(/[-\s]/g, '');
+  const code = stock.item.code.toLowerCase();
+  const codeNorm = code.replace(/[-\s]/g, '');
+
+  if (code === q || (qNorm && codeNorm === qNorm)) return 0;
+  if (code.startsWith(q)) return 1;
+  if (qNorm && codeNorm.startsWith(qNorm)) return 2;
+  if (code.includes(q) || stock.item.name_ko.toLowerCase().startsWith(q)) return 3;
+  return 4;
+}
 
 type FieldMode = 'counter' | 'trash';
 
@@ -58,8 +75,9 @@ interface UndoRecord {
 
 /**
  * 현장 작업자 카운터 & 쓰레기 계근 화면 (/field/work)
- * - 슬림 상단 헤더 + Lucian #039 슬라이딩 카테고리 탭 + #018 롤링 마대 카드 +
- *   #435 Undo 토스트 + #041 홈 파인 하단 탭 바 + useDeferredValue/React.memo 최적화
+ * - 오터치 방지를 위해 기본 화면에서 194종 전체 스크롤 리스트를 숨기고,
+ *   초대형 검색창으로 찾은 품목만 입력하도록 설계했습니다.
+ * - 검색어가 비어 있을 때는 오늘 처리한 베일·쓰레기 시간별 내역을 하단에 노출합니다.
  */
 export default function FieldWorkPage() {
   const router = useRouter();
@@ -83,16 +101,17 @@ export default function FieldWorkPage() {
   const [storedToken, setStoredToken] = useState<string | null>(null);
   const [tokenLoaded, setTokenLoaded] = useState(false);
   const [mode, setMode] = useState<FieldMode>('counter');
-  const [activeCategory, setActiveCategory] = useState<AssignedCategory>('ALL');
+  const [searchAllCategories, setSearchAllCategories] = useState(false);
   const [trashCategory, setTrashCategory] = useState<CategoryKo>('바지');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const deferredQuery = useDeferredValue(searchQuery);
-  const [todayOnly, setTodayOnly] = useState(false);
 
   const [toasts, setToasts] = useState<LucianToastItem[]>([]);
   const [undoStack, setUndoStack] = useState<UndoRecord[]>([]);
   const undoStackRef = useRef<UndoRecord[]>([]);
   const initDeviceIdRef = useRef<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // 선택형 Wi-Fi 전자저울(CI-200A) SSE 상태 (옵션 OFF 시 화면에 일절 개입하지 않음)
   const [scaleTelemetry, setScaleTelemetry] = useState<WifiScaleTelemetry | null>(null);
@@ -163,7 +182,7 @@ export default function FieldWorkPage() {
   useEffect(() => {
     if (!activeDevice || initDeviceIdRef.current === activeDevice.id) return;
     initDeviceIdRef.current = activeDevice.id;
-    setActiveCategory(activeDevice.assigned_category);
+    setSearchAllCategories(activeDevice.assigned_category === 'ALL');
     if (activeDevice.assigned_category !== 'ALL') {
       setTrashCategory(activeDevice.assigned_category);
     }
@@ -201,18 +220,6 @@ export default function FieldWorkPage() {
     [categoryMetrics]
   );
 
-  const categoryTabs = useMemo<LucianPillTabItem[]>(
-    () => [
-      { id: 'ALL', label: isEn ? 'All' : '전체 (All)' },
-      ...CATEGORIES.map((cat) => ({
-        id: cat.ko,
-        label: isEn ? cat.en.split('&')[0].trim() : cat.compactLabel,
-        accentColor: cat.accentHex,
-      })),
-    ],
-    [isEn]
-  );
-
   const bottomTabs = useMemo<LucianBottomTabItem[]>(
     () => [
       {
@@ -231,18 +238,52 @@ export default function FieldWorkPage() {
     [isEn, totalTodayBales, totalTrashKg]
   );
 
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const trimmedDeferredQuery = deferredQuery.trim();
+  const isPartRestrictedDevice =
+    Boolean(activeDevice) && activeDevice?.assigned_category !== 'ALL';
+
   const filteredStocks = useMemo(() => {
-    return selectedComputedStocks.filter((row) => {
-      if (activeCategory !== 'ALL' && row.item.category_ko !== activeCategory) {
+    if (!trimmedDeferredQuery) return [];
+    const limitCategory =
+      !searchAllCategories &&
+      activeDevice &&
+      activeDevice.assigned_category !== 'ALL'
+        ? activeDevice.assigned_category
+        : null;
+
+    const matched = selectedComputedStocks.filter((row) => {
+      if (limitCategory && row.item.category_ko !== limitCategory) {
         return false;
       }
-      if (todayOnly && row.todayProdQty <= 0) return false;
-      if (deferredQuery.trim() && !matchesItemQuery(row.item, deferredQuery)) {
-        return false;
-      }
-      return true;
+      return matchesItemQuery(row.item, trimmedDeferredQuery);
     });
-  }, [activeCategory, deferredQuery, selectedComputedStocks, todayOnly]);
+
+    matched.sort((a, b) => {
+      const ra = rankStockMatch(a, trimmedDeferredQuery);
+      const rb = rankStockMatch(b, trimmedDeferredQuery);
+      if (ra !== rb) return ra - rb;
+      return a.item.code.localeCompare(b.item.code);
+    });
+    return matched;
+  }, [activeDevice, searchAllCategories, selectedComputedStocks, trimmedDeferredQuery]);
+
+  const handleClearForNextSearch = useCallback(() => {
+    setSearchQuery('');
+    searchInputRef.current?.focus();
+  }, []);
+
+  const handleCloseSearchToLog = useCallback(() => {
+    setSearchQuery('');
+    searchInputRef.current?.blur();
+  }, []);
+
+  const handleSelectCodeFromLog = useCallback((code: string) => {
+    // 타 파트 코드를 내역에서 누른 경우에도 검색되도록 전체 허용
+    setSearchAllCategories(true);
+    setSearchQuery(code);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -464,62 +505,119 @@ export default function FieldWorkPage() {
         </div>
 
         {mode === 'counter' && (
-          <div className="px-3 pb-2.5 max-w-4xl mx-auto space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search
-                  className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  style={{ color: 'var(--ux-ink-3)' }}
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t(
-                    '코드(LBJ) 또는 초성(ㅇㅈㅊㅂㅈ)...',
-                    'Search code (LBJ) or item name...'
-                  )}
-                  className="lx-input w-full h-10 pl-9 pr-8 text-sm"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
-                    style={{ color: 'var(--ux-ink-3)' }}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => startTransition(() => setTodayOnly((v) => !v))}
-                className="h-10 px-3 rounded-[10px] text-xs font-bold shrink-0 cursor-pointer transition-colors"
+          <div className="px-3 pb-3 pt-1 max-w-4xl mx-auto space-y-2">
+            {/* 초대형 고대비 코드/초성 검색창 (장갑·현장 시야 최적화) */}
+            <div
+              className="relative flex items-center rounded-2xl transition-all"
+              style={{
+                background: 'var(--ux-surface)',
+                border: `2px solid ${
+                  searchFocused || hasSearchQuery
+                    ? 'var(--ux-accent)'
+                    : 'var(--ux-line-2)'
+                }`,
+                boxShadow: searchFocused
+                  ? '0 0 0 3px var(--ux-accent-soft)'
+                  : '0 2px 10px -4px var(--ux-shadow-strong)',
+              }}
+            >
+              <Search
+                className="w-6 h-6 ml-3.5 shrink-0 pointer-events-none"
                 style={{
-                  background: todayOnly ? 'var(--ux-mint-soft)' : 'var(--ux-surface-2)',
-                  color: todayOnly ? 'var(--ux-mint)' : 'var(--ux-ink-2)',
-                  border: `1px solid ${todayOnly ? 'var(--ux-mint)' : 'var(--ux-line)'}`,
+                  color:
+                    searchFocused || hasSearchQuery
+                      ? 'var(--ux-accent)'
+                      : 'var(--ux-ink-3)',
                 }}
-              >
-                {t('오늘만', 'Today')}
-              </button>
+              />
+              <input
+                ref={searchInputRef}
+                type="search"
+                inputMode="search"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    handleCloseSearchToLog();
+                  }
+                }}
+                placeholder={t(
+                  '코드(LBJ, 03M) · 초성 검색',
+                  'Type code (LBJ, 03M)...'
+                )}
+                aria-label={t('품목 코드 또는 초성 검색', 'Search item code or name')}
+                className="w-full h-14 sm:h-16 px-3 bg-transparent text-xl sm:text-2xl font-black font-mono tracking-tight placeholder:font-sans placeholder:font-medium placeholder:text-base sm:placeholder:text-lg focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                style={{ color: 'var(--ux-ink)' }}
+              />
+              {hasSearchQuery && (
+                <button
+                  type="button"
+                  onClick={handleClearForNextSearch}
+                  aria-label={t('검색어 지우기', 'Clear search')}
+                  title={t('검색어 지우기', 'Clear search')}
+                  className="w-11 h-11 mr-1.5 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-opacity active:opacity-70"
+                  style={{
+                    background: 'var(--ux-surface-2)',
+                    color: 'var(--ux-ink)',
+                  }}
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
             </div>
 
-            <LucianPillTabs
-              tabs={categoryTabs}
-              activeId={activeCategory}
-              onChange={(id) =>
-                startTransition(() => setActiveCategory(id as AssignedCategory))
-              }
-              size="md"
-            />
+            {/* 특정 파트 전용 기기일 때만 범위 전환 보조 칩 노출 */}
+            {isPartRestrictedDevice && activeDevice && (
+              <div className="flex items-center justify-between gap-2 text-[11px] px-0.5">
+                <span style={{ color: 'var(--ux-ink-3)' }}>
+                  {t('검색 범위:', 'Scope:')}{' '}
+                  <strong style={{ color: 'var(--ux-ink-2)' }}>
+                    {searchAllCategories
+                      ? t('전체 194종 (All)', 'All 194 items')
+                      : getCategoryLabel(activeDevice.assigned_category, true)}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSearchAllCategories((v) => !v)}
+                  className="font-bold underline underline-offset-2 cursor-pointer"
+                  style={{ color: 'var(--ux-accent)' }}
+                >
+                  {searchAllCategories
+                    ? t('담당 파트만 검색', 'My section only')
+                    : t('전체 품목 검색', 'Search all items')}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </header>
 
-      <main className="px-3 py-3 max-w-4xl mx-auto">
+      <main className="px-3 py-3 max-w-4xl mx-auto space-y-3">
+        {isConfirmed && (
+          <div
+            className="px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold"
+            style={{
+              background: 'var(--ux-warn-soft)',
+              color: 'var(--ux-warn)',
+              border: '1px solid color-mix(in srgb, var(--ux-warn) 35%, transparent)',
+            }}
+          >
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              {t(
+                '오늘 생산이 마감 확정되어 수량 변경이 잠겨 있습니다.',
+                'Today is closed & locked. Quantity changes are disabled.'
+              )}
+            </span>
+          </div>
+        )}
+
         {mode === 'trash' ? (
           <TrashScalePanel
             selectedCategory={trashCategory}
@@ -533,37 +631,90 @@ export default function FieldWorkPage() {
               removeTrashWeight(selectedDate, cat, idx)
             }
           />
-        ) : filteredStocks.length === 0 ? (
-          <div className="py-16 text-center space-y-2 text-xs" style={{ color: 'var(--ux-ink-3)' }}>
-            <p>{t('조건에 맞는 품목이 없습니다.', 'No matching items found.')}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveCategory('ALL');
-                setSearchQuery('');
-                setTodayOnly(false);
-              }}
-              className="lx-btn-ghost px-3 py-1.5 text-xs cursor-pointer"
-            >
-              {t('필터 초기화', 'Reset Filters')}
-            </button>
-          </div>
+        ) : !hasSearchQuery ? (
+          <FieldTodayActivityList
+            workDate={selectedDate}
+            activeDeviceId={activeDevice.id}
+            auditLogs={state.auditLogs ?? []}
+            ledger={state.ledger}
+            items={state.items}
+            totalFactoryBales={totalTodayBales}
+            totalFactoryTrashKg={totalTrashKg}
+            isEn={isEn}
+            onSelectItemCode={handleSelectCodeFromLog}
+            onOpenTrashTab={() => startTransition(() => setMode('trash'))}
+          />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {filteredStocks.map((stock) => (
-              <BaleCounterCard
-                key={stock.item.id}
-                stock={stock}
-                isHighlighted={Boolean(highlightedItemIds[stock.item.id])}
-                disabled={isConfirmed}
-                onIncrement={() =>
-                  handleStep(stock.item.id, stock.item.code, stock.item.weight_kg, 1)
-                }
-                onDecrement={() =>
-                  handleStep(stock.item.id, stock.item.code, stock.item.weight_kg, -1)
-                }
-              />
-            ))}
+          <div className="space-y-3">
+            {/* 검색 결과 상태 바 + 완료(내역 복귀) 버튼 */}
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="text-xs font-bold" style={{ color: 'var(--ux-ink-2)' }}>
+                {isEn
+                  ? `Matches: ${filteredStocks.length}`
+                  : `검색 결과 ${filteredStocks.length}건`}
+              </span>
+              <button
+                type="button"
+                onClick={handleCloseSearchToLog}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                style={{
+                  background: 'var(--ux-surface-2)',
+                  color: 'var(--ux-ink)',
+                  border: '1px solid var(--ux-line)',
+                }}
+              >
+                <Check className="w-3.5 h-3.5" style={{ color: 'var(--ux-mint)' }} />
+                <span>{t('완료 · 내역 보기', 'Done · View Log')}</span>
+              </button>
+            </div>
+
+            {filteredStocks.length === 0 && searchQuery.trim() === trimmedDeferredQuery ? (
+              <div
+                className="lx-card py-12 px-4 text-center space-y-3"
+                style={{ color: 'var(--ux-ink-3)' }}
+              >
+                <p className="text-sm font-bold" style={{ color: 'var(--ux-ink-2)' }}>
+                  {isEn
+                    ? `No items matched "${searchQuery.trim()}".`
+                    : `"${searchQuery.trim()}" 일치하는 품목이 없습니다.`}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {isPartRestrictedDevice && !searchAllCategories && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchAllCategories(true)}
+                      className="lx-btn-primary px-4 py-2.5 text-xs font-bold cursor-pointer"
+                    >
+                      {t('전체 194종에서 찾기', 'Search All 194 Items')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleClearForNextSearch}
+                    className="lx-btn-ghost px-4 py-2.5 text-xs font-bold cursor-pointer"
+                  >
+                    {t('검색어 지우기', 'Clear Search')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredStocks.map((stock) => (
+                  <BaleCounterCard
+                    key={stock.item.id}
+                    stock={stock}
+                    isHighlighted={Boolean(highlightedItemIds[stock.item.id])}
+                    disabled={isConfirmed}
+                    onIncrement={() =>
+                      handleStep(stock.item.id, stock.item.code, stock.item.weight_kg, 1)
+                    }
+                    onDecrement={() =>
+                      handleStep(stock.item.id, stock.item.code, stock.item.weight_kg, -1)
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>
