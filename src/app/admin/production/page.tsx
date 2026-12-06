@@ -579,7 +579,7 @@ export default function AdminProductionPage() {
               onChange={(id) =>
                 startTransition(() => setActiveCategory(id as AssignedCategory))
               }
-              size="md"
+              size="sm"
             />
 
             <div className="lx-card overflow-hidden">

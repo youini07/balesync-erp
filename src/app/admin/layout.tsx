@@ -10,9 +10,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ClipboardList,
-  Columns2,
   Download,
-  ExternalLink,
   Factory,
   LogOut,
   Menu,
@@ -96,12 +94,8 @@ export default function AdminLayout({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [splitPreviewOpen, setSplitPreviewOpen] = useState(false);
-  const [previewRoute, setPreviewRoute] = useState<string>('/field');
-  const [iframeKey, setIframeKey] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const navWrapRef = useRef<HTMLDivElement>(null);
   const activeIndicatorRef = useRef<HTMLDivElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -330,17 +324,6 @@ export default function AdminLayout({
     () => state.organization.name.split('(')[0].trim() || '온누리엘디 무역',
     [state.organization.name]
   );
-
-  const handleOpenFieldWindow = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    const popup = window.open(
-      '/field',
-      'OnnuriLDFieldWindow',
-      'width=440,height=860,noopener=no'
-    );
-    if (!popup) setSplitPreviewOpen(true);
-    else popup.focus();
-  }, []);
 
   const handleCurrencyChange = useCallback(
     (next: CurrencyCode) => setCurrency(next),
@@ -777,7 +760,7 @@ export default function AdminLayout({
               aria-hidden="true"
             />
 
-            {/* 그룹 2: 테마 + 계정 + 현장 화면 */}
+            {/* 그룹 2: 테마 + 계정 */}
             <LucianThemeToggle />
 
             <div
@@ -810,34 +793,6 @@ export default function AdminLayout({
                 <LogOut className="w-3.5 h-3.5" />
               </button>
             </div>
-
-            <div className="inline-flex items-center">
-              <button
-                type="button"
-                onClick={handleOpenFieldWindow}
-                className="lx-btn-primary inline-flex items-center gap-1.5 h-8 px-3 !rounded-r-none text-xs cursor-pointer"
-                title="현장 작업자 카운터 새 창 열기 (/field)"
-              >
-                <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden md:inline">현장 화면</span>
-                <span className="md:hidden">/field</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSplitPreviewOpen((prev) => !prev)}
-                aria-pressed={splitPreviewOpen}
-                title="우측 분할 미리보기 열기/닫기"
-                className="inline-flex items-center justify-center h-8 w-8 rounded-r-[8px] border-l border-white/20 text-white transition-colors cursor-pointer"
-                style={{
-                  background: splitPreviewOpen
-                    ? 'var(--ux-mint)'
-                    : 'var(--ux-accent)',
-                  filter: splitPreviewOpen ? 'none' : 'brightness(0.9)',
-                }}
-              >
-                <Columns2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
           </div>
         </header>
 
@@ -852,112 +807,12 @@ export default function AdminLayout({
               children
             )}
           </main>
-
-          {splitPreviewOpen && (
-            <aside
-              className="hidden xl:flex w-[400px] shrink-0 border-l flex-col sticky top-14 h-[calc(100vh-3.5rem)]"
-              style={{
-                background: 'var(--ux-surface)',
-                borderColor: 'var(--ux-line)',
-              }}
-              aria-label="현장 모바일 프리뷰 (Field Preview)"
-            >
-              <div
-                className="h-11 px-3 border-b flex items-center justify-between gap-2"
-                style={{ borderColor: 'var(--ux-line)' }}
-              >
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreviewRoute('/field/pair');
-                      setIframeKey((k) => k + 1);
-                    }}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer"
-                    style={{
-                      background:
-                        previewRoute === '/field/pair'
-                          ? 'var(--ux-accent-soft)'
-                          : 'transparent',
-                      color:
-                        previewRoute === '/field/pair'
-                          ? 'var(--ux-accent)'
-                          : 'var(--ux-ink-3)',
-                    }}
-                  >
-                    PIN 페어링
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreviewRoute('/field/work');
-                      setIframeKey((k) => k + 1);
-                    }}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer"
-                    style={{
-                      background:
-                        previewRoute !== '/field/pair'
-                          ? 'var(--ux-accent-soft)'
-                          : 'transparent',
-                      color:
-                        previewRoute !== '/field/pair'
-                          ? 'var(--ux-accent)'
-                          : 'var(--ux-ink-3)',
-                    }}
-                  >
-                    현장 카운터
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setIframeKey((k) => k + 1)}
-                    className="p-1.5 rounded-md cursor-pointer"
-                    style={{ color: 'var(--ux-ink-2)' }}
-                    title="새로고침"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
-                  <a
-                    href={previewRoute}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="p-1.5 rounded-md"
-                    style={{ color: 'var(--ux-ink-2)' }}
-                    title="새 탭으로 열기"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setSplitPreviewOpen(false)}
-                    className="p-1.5 rounded-md cursor-pointer"
-                    style={{ color: 'var(--ux-ink-2)' }}
-                    title="닫기"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <iframe
-                key={`${previewRoute}-${iframeKey}`}
-                ref={iframeRef}
-                src={previewRoute}
-                title="온누리엘디 무역 현장 카운터 프리뷰"
-                className="flex-1 w-full border-0"
-                style={{ background: 'var(--ux-page)' }}
-              />
-            </aside>
-          )}
         </div>
       </div>
 
       <AdminSettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        onDemoResetDone={() => setIframeKey((prev) => prev + 1)}
       />
     </div>
   );

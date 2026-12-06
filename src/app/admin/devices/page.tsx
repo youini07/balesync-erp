@@ -282,6 +282,16 @@ export default function AdminDevicesPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <a
+            href="/field"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs font-medium"
+            title="현장 작업자 카운터 웹앱 새 탭 열기 (/field)"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>현장 웹앱 (/field)</span>
+          </a>
           <Link
             href="/download"
             className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs font-semibold"

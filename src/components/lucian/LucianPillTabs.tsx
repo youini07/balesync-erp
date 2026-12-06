@@ -3,6 +3,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import './LucianPillTabs.css';
 
 export interface LucianPillTabItem {
@@ -19,8 +20,8 @@ export interface LucianPillTabsProps {
   tabs: LucianPillTabItem[];
   activeId: string;
   onChange: (id: string) => void;
-  /** md: 사무실 PC 테이블용, lg: 현장 장갑 터치용 대형 탭 */
-  size?: 'md' | 'lg';
+  /** sm: 다수 카테고리 컴팩트 PC용, md: 사무실 PC 기본용, lg: 현장 장갑 터치용 대형 탭 */
+  size?: 'sm' | 'md' | 'lg';
   ariaLabel?: string;
   className?: string;
 }
@@ -48,6 +49,33 @@ export function LucianPillTabs({
     w: 84,
     instant: true,
   });
+  const [scrollHints, setScrollHints] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
+  const updateScrollHints = useCallback(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+    const nextLeft = scroller.scrollLeft > 2;
+    const nextRight = maxScroll - scroller.scrollLeft > 2;
+    setScrollHints((prev) =>
+      prev.left === nextLeft && prev.right === nextRight
+        ? prev
+        : { left: nextLeft, right: nextRight }
+    );
+  }, []);
+
+  const handleScrollStep = useCallback((dir: -1 | 1) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scroller.scrollBy({
+      left: dir * 220,
+      behavior: reduced ? 'auto' : 'smooth',
+    });
+  }, []);
 
   const activeIndex = Math.max(
     0,
@@ -88,18 +116,33 @@ export function LucianPillTabs({
     const isFirst = !hasMeasuredRef.current;
     hasMeasuredRef.current = true;
     syncPill(!isFirst, !isFirst);
-  }, [activeIndex, tabs, size, syncPill]);
+    updateScrollHints();
+  }, [activeIndex, tabs, size, syncPill, updateScrollHints]);
 
   useEffect(() => {
     const listEl = listRef.current;
-    if (!listEl || !('ResizeObserver' in window)) return;
+    const scrollerEl = scrollRef.current;
+    if (!scrollerEl) return;
+
+    const onScroll = () => updateScrollHints();
+    scrollerEl.addEventListener('scroll', onScroll, { passive: true });
+    updateScrollHints();
+
+    if (!('ResizeObserver' in window)) {
+      return () => scrollerEl.removeEventListener('scroll', onScroll);
+    }
 
     const ro = new ResizeObserver(() => {
       syncPill(false, false);
+      updateScrollHints();
     });
-    ro.observe(listEl);
-    return () => ro.disconnect();
-  }, [syncPill]);
+    if (listEl) ro.observe(listEl);
+    ro.observe(scrollerEl);
+    return () => {
+      scrollerEl.removeEventListener('scroll', onScroll);
+      ro.disconnect();
+    };
+  }, [syncPill, updateScrollHints]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const n = tabs.length;
@@ -121,8 +164,25 @@ export function LucianPillTabs({
     }
   };
 
+  const sizeClass = size === 'lg' ? 'is-lg' : size === 'sm' ? 'is-sm' : '';
+
   return (
-    <div className={`ux u039 ${size === 'lg' ? 'is-lg' : ''} ${className}`.trim()}>
+    <div className={`ux u039 ${sizeClass} ${className}`.trim()}>
+      {scrollHints.left ? (
+        <div className="u039-edge is-left">
+          <button
+            type="button"
+            tabIndex={-1}
+            className="u039-arrow"
+            onClick={() => handleScrollStep(-1)}
+            aria-label="이전 카테고리 보기"
+            title="왼쪽으로 스크롤"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : null}
+
       <div ref={scrollRef} className="u039-scroll">
         <div
           ref={listRef}
@@ -172,6 +232,21 @@ export function LucianPillTabs({
           })}
         </div>
       </div>
+
+      {scrollHints.right ? (
+        <div className="u039-edge is-right">
+          <button
+            type="button"
+            tabIndex={-1}
+            className="u039-arrow"
+            onClick={() => handleScrollStep(1)}
+            aria-label="다음 카테고리 보기"
+            title="오른쪽으로 스크롤"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

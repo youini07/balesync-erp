@@ -117,6 +117,90 @@
   color: var(--ux-page);
 }
 
+/* 다수 카테고리 노출용 컴팩트 PC 모드 (size="sm") */
+.u039.is-sm .u039-tabs {
+  padding: 4px;
+  gap: 1px;
+}
+
+.u039.is-sm .u039-pill {
+  top: 4px;
+  bottom: 4px;
+}
+
+.u039.is-sm .u039-tab {
+  height: 32px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.u039.is-sm .u039-dot {
+  width: 6.5px;
+  height: 6.5px;
+}
+
+.u039.is-sm .u039-badge {
+  min-width: 19px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+
+/* 가로 오버플로 시 양 끝 페이드 + 클릭 스크롤 화살표 */
+.u039-edge {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  width: 44px;
+  pointer-events: none;
+}
+
+.u039-edge.is-left {
+  left: 1px;
+  justify-content: flex-start;
+  padding-left: 4px;
+  border-radius: 999px 0 0 999px;
+  background: linear-gradient(90deg, var(--ux-surface-2) 56%, transparent 100%);
+}
+
+.u039-edge.is-right {
+  right: 1px;
+  justify-content: flex-end;
+  padding-right: 4px;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(270deg, var(--ux-surface-2) 56%, transparent 100%);
+}
+
+.u039-arrow {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ux-line-2);
+  border-radius: 999px;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  box-shadow: 0 2px 8px -2px var(--ux-shadow-strong);
+  cursor: pointer;
+  transition: transform .15s var(--ux-ease), background-color .15s var(--ux-ease);
+}
+
+.u039-arrow:hover {
+  background: var(--ux-ink);
+  color: var(--ux-page);
+}
+
+.u039-arrow:active {
+  transform: scale(0.92);
+}
+
 /* 현장 키오스크용 대형 탭 모드 (size="lg") */
 .u039.is-lg .u039-tabs {
   padding: 6px;
