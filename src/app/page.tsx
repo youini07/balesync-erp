@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { HomePageClient } from '@/components/home/HomePageClient';
+import { detectHomePanelMedia } from '@/lib/server/home-media';
 import { getPublicCatalogData } from '@/lib/utils/public-catalog';
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ export const metadata: Metadata = {
  */
 export default function HomePage() {
   const { items, categories, totalCount, majorCount } = getPublicCatalogData();
+  const panelMedia = detectHomePanelMedia();
 
   return (
     <HomePageClient
@@ -39,6 +41,7 @@ export default function HomePage() {
       categories={categories}
       totalCount={totalCount}
       majorCount={majorCount}
+      panelMedia={panelMedia}
     />
   );
 }

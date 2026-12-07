@@ -18,6 +18,7 @@ import type {
   PublicCatalogItem,
   PublicCategorySummary,
 } from '@/lib/utils/public-catalog';
+import type { HomePanelMediaMap } from '@/lib/server/home-media';
 import { HomeHeader } from './HomeHeader';
 import { HomeProductCatalog } from './HomeProductCatalog';
 import {
@@ -35,6 +36,7 @@ export interface HomePageClientProps {
   categories: PublicCategorySummary[];
   totalCount: number;
   majorCount: number;
+  panelMedia: HomePanelMediaMap;
 }
 
 /**
@@ -47,6 +49,7 @@ export function HomePageClient({
   categories,
   totalCount,
   majorCount,
+  panelMedia,
 }: HomePageClientProps) {
   const { lang, setLang, isEn } = useMobileLang();
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
@@ -97,12 +100,14 @@ export function HomePageClient({
         step: '01',
         title: isEn ? 'Raw Sourcing' : '원물 입고 · 보관',
         description: isEn
-          ? 'Clean, dry original Korean clothing sourced nationwide and stored in our weather-protected warehouse.'
-          : '대한민국 전역에서 수거된 건조·청결 원물 의류를 실내 전용 창고에 체계적으로 입고·보관합니다.',
+          ? 'Clean, dry original Korean clothing arrives daily at our sorting yard and weather-protected warehouse.'
+          : '대한민국 전역에서 수거된 원물 의류가 공장 야드로 매일 입고되어 체계적으로 보관됩니다.',
         badge: isEn ? 'Korea Origin' : '국내 원물 확보',
-        imageSrc: '/images/home/hero-warehouse.jpg',
+        imageSrc: panelMedia.sourcing.posterSrc,
+        videoSrc: panelMedia.sourcing.videoMp4,
+        videoWebmSrc: panelMedia.sourcing.videoWebm,
         fallbackGradient: 'linear-gradient(155deg,#2a3140,#151922)',
-        imageAlt: isEn ? 'Used clothing warehouse' : '헌옷 수출 공장 실내 창고',
+        imageAlt: isEn ? 'Used clothing warehouse arrival' : '헌옷 수출 공장 원물 입고 현장',
         targetHref: '#about',
       },
       {
@@ -111,11 +116,13 @@ export function HomePageClient({
         title: isEn ? '194-Code Sorting' : '194종 정밀 선별',
         description: isEn
           ? 'Manual inspection across 7 specialized departments—strictly separating stains, tears, and seasons.'
-          : '7개 전문 파트 숙련 작업자가 계절·소재·등급별로 오염·파손 의류를 배제해 정밀 선별합니다.',
+          : '대규모 선별 라인에서 숙련 작업자가 계절·소재·등급별로 오염·파손 의류를 배제해 정밀 분류합니다.',
         badge: isEn ? 'View 194 Codes' : '194종 품목 보기',
-        imageSrc: '/images/home/sorting-line.jpg',
+        imageSrc: panelMedia.grading.posterSrc,
+        videoSrc: panelMedia.grading.videoMp4,
+        videoWebmSrc: panelMedia.grading.videoWebm,
         fallbackGradient: 'linear-gradient(155deg,#243447,#141b26)',
-        imageAlt: isEn ? 'Garment grading table' : '의류 수작업 선별 라인',
+        imageAlt: isEn ? 'Garment sorting line' : '의류 수작업 정밀 선별 현장',
         targetHref: '#products',
       },
       {
@@ -123,42 +130,33 @@ export function HomePageClient({
         step: '03',
         title: isEn ? 'Hydraulic Baling' : '유압 베일 압축',
         description: isEn
-          ? 'Uniform 45–100kg waterproof PP woven bales strapped firmly with PET bands and clear oil-marker codes.'
-          : '45~100kg 규격 유압 압축 후 방수 PP 마대 포장·고강도 밴딩 및 유성매직 표준 코드를 표기합니다.',
+          ? 'Uniform 45–100kg waterproof PP woven bales compressed tightly by hydraulic balers and wire-strapped.'
+          : '45~100kg 규격 고압 유압 압축 후 방수 PP 마대 포장·철선 결속 및 표준 코드를 표기합니다.',
         badge: '45 · 80 · 90 · 100kg',
-        imageSrc: '/images/home/bales-stack.jpg',
+        imageSrc: panelMedia.baling.posterSrc,
+        videoSrc: panelMedia.baling.videoMp4,
+        videoWebmSrc: panelMedia.baling.videoWebm,
         fallbackGradient: 'linear-gradient(155deg,#333642,#1a1d24)',
-        imageAlt: isEn ? 'Compressed clothing bales' : '압축 완료된 100kg 수출 베일',
+        imageAlt: isEn ? 'Hydraulic bale press' : '유압 압축기 베일 결속 현장',
         targetHref: '#containers',
       },
       {
-        id: 'rags',
-        step: '04',
-        title: isEn ? 'Shoes · Bags · Rags' : '소품 · 산업용 보루',
-        description: isEn
-          ? 'Paired shoes, bags, household bedding (HS 6309) and absorbent white/color cotton wiping rags (HS 6310).'
-          : '짝맞춤 신발·가방·침구류 소품과 선박·공장용 면 산업용 보루(HS 6310)를 함께 공급합니다.',
-        badge: 'HS 6309 / 6310',
-        imageSrc: '/images/home/wiping-rags.jpg',
-        fallbackGradient: 'linear-gradient(155deg,#2d383c,#171e21)',
-        imageAlt: isEn ? 'Cotton wiping rags and accessories' : '면 산업용 보루 및 소품 선별',
-        targetHref: '#products',
-      },
-      {
         id: 'loading',
-        step: '05',
+        step: '04',
         title: isEn ? '40ft HQ Loading' : '컨테이너 상차 · 선적',
         description: isEn
-          ? 'Up to 26–28 MT high-density loading per 40ft HQ with photo/video verification and full export docs.'
-          : '40ft HQ 기준 최대 28톤 고밀도 상차, 사진·영상 실시간 공유 및 CI/PL/BL 서류를 일괄 처리합니다.',
+          ? 'Up to 25–28 MT high-density clamp-forklift loading per 40ft HQ with full photo/video verification.'
+          : '베일 클램프 지게차로 40ft HQ 최대 28톤까지 고밀도 상차하고 CI/PL/BL 서류를 일괄 처리합니다.',
         badge: isEn ? 'Request Quote' : '선적 견적 문의',
-        imageSrc: '/images/home/container-loading.jpg',
+        imageSrc: panelMedia.loading.posterSrc,
+        videoSrc: panelMedia.loading.videoMp4,
+        videoWebmSrc: panelMedia.loading.videoWebm,
         fallbackGradient: 'linear-gradient(155deg,#1d2d44,#0d1522)',
-        imageAlt: isEn ? '40ft container loading' : '40ft HQ 컨테이너 베일 상차',
+        imageAlt: isEn ? '40ft container forklift loading' : '40ft HQ 컨테이너 지게차 상차 현장',
         targetHref: '#contact',
       },
     ],
-    [isEn]
+    [isEn, panelMedia]
   );
 
   const faqItems = useMemo<FaqAccordionItem[]>(
@@ -387,7 +385,7 @@ export function HomePageClient({
         {/* 4. 회사소개 & 품질 등급 기준 */}
         <HomeAboutSection lang={lang} />
 
-        {/* 5. 현장 5단계 포토 스트립 (Lucian #389) */}
+        {/* 5. 실제 공장 현장 4단계 영상 스트립 (Lucian #389 · 5:7 세로 비율) */}
         <section
           className="py-14 sm:py-20 border-t"
           style={{
@@ -395,29 +393,29 @@ export function HomePageClient({
             background: 'var(--ux-surface-2)',
           }}
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+          <div className="max-w-[968px] mx-auto px-4 sm:px-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-2">
                 <span className="onnuri-section-eyebrow">
-                  {isEn ? 'INSIDE OUR FACILITY' : 'FACILITY · 현장 공정 둘러보기'}
+                  {isEn ? 'LIVE FACTORY FOOTAGE' : 'FACILITY · 실제 현장 공정 영상'}
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
                   {isEn
-                    ? 'From Raw Collection to Sealed Container'
+                    ? 'From Raw Arrival to Sealed Container'
                     : '입고부터 압축·선적까지 한눈에 보는 공정'}
                 </h2>
               </div>
               <p className="text-xs" style={{ color: 'var(--ux-ink-3)' }}>
                 {isEn
-                  ? 'Hover, tap, or use ←/→ keys to expand each stage'
-                  : '사진 띠에 마우스를 올리거나 눌러 단계별 사진을 펼쳐보세요'}
+                  ? 'Hover, tap, or use ←/→ keys to play each stage video'
+                  : '카드를 올리거나 눌러 단계별 실제 현장 영상을 재생해 보세요'}
               </p>
             </div>
 
             <LucianPhotoAccordion
               panels={photoPanels}
               ariaLabel={
-                isEn ? 'Factory sorting & loading gallery' : '공장 선별 및 선적 공정 갤러리'
+                isEn ? 'Factory sorting & loading videos' : '공장 선별 및 선적 공정 영상 갤러리'
               }
               onSelectPanelCta={(panel) => {
                 if (!panel.targetHref) return;

@@ -288,7 +288,7 @@ export const LUCIAN_PORTED_ELEMENTS: readonly LucianPortedElementMeta[] = [
     component: 'LucianPhotoAccordion',
     usedIn: ['/'],
     adaptationSummary:
-      '헌옷 수출 5단계 현장·선적 사진 패널로 적응, 세로→가로 회전 스프링 타이틀 및 모바일 세로 아코디언 대응',
+      '헌옷 수출 4단계(보루 제외) 5:7 세로 실제 현장 영상 패널로 적응, 활성 패널 단독 자동재생·포스터 페이드인·재생/정지 토글 및 모바일 5:7 대응',
     url: 'https://lucianlabs.dev/uxui-prompt/#389',
   },
   {
