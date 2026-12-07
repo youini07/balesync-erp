@@ -23,7 +23,6 @@ import {
   createInitialSeedEmployees,
   createInitialSeedFinanceEntries,
   createInitialSeedLeaves,
-  createInitialSeedOtzzangSnapshots,
   DEFAULT_ORG_ID,
   DEFAULT_WORK_DATE,
 } from '@/data/seed-demo';
@@ -52,7 +51,6 @@ import type {
   FinanceEntry,
   LeaveRecord,
   LeaveType,
-  OtzzangPurchaseSnapshot,
   PackingListMeta,
   PairedDevice,
   RealtimeFeedEvent,
@@ -82,7 +80,6 @@ import type {
 
 export const STORAGE_KEY = 'balesync-erp-state-v1';
 export const ADMIN_AUTH_STORAGE_KEY = 'balesync-admin-session-v1';
-export const STAFF_AUTH_STORAGE_KEY = 'balesync-staff-session-v1';
 export const BROADCAST_CHANNEL_NAME = 'balesync-realtime-v1';
 export const SUPABASE_REALTIME_CHANNEL = 'balesync-live';
 const HIGHLIGHT_DURATION_MS = 2600;
@@ -293,53 +290,7 @@ export interface BaleSyncContextValue {
   // 데모 초기화
   resetDemoData: () => void;
 
-  // 직원 셀프 포털(/staff) 인증 및 본인 정보 관리
-  staffEmployeeId: string | null;
-  isStaffAuthLoaded: boolean;
-  registerStaffAccount: (params: {
-    loginId: string;
-    password: string;
-    nameKo: string;
-    nameEn?: string;
-    nationality?: string;
-    isForeigner?: boolean;
-    phone?: string;
-    department?: string;
-  }) => { ok: boolean; employee?: Employee; error?: string };
-  loginStaff: (
-    loginId: string,
-    password: string
-  ) => { ok: boolean; employee?: Employee; error?: string };
-  logoutStaff: () => void;
-  updateOwnStaffProfile: (
-    employeeId: string,
-    patch: Partial<
-      Pick<
-        Employee,
-        | 'name_ko'
-        | 'name_en'
-        | 'photo_data_url'
-        | 'nationality'
-        | 'is_foreigner'
-        | 'phone'
-        | 'emergency_contact'
-        | 'address'
-        | 'visa_type'
-        | 'arc_number'
-        | 'passport_number'
-        | 'visa_expiry_date'
-        | 'passport_expiry_date'
-        | 'contract_expiry_date'
-        | 'visa_note'
-        | 'bank_name'
-        | 'bank_account'
-        | 'bank_holder'
-        | 'password'
-      >
-    >
-  ) => { ok: boolean; error?: string };
-
-  // 데스크 직원 · 비자 · 근태 · 연차 결재 액션
+  // 데스크 직원 · 비자 · 근태 · 연차 통합 관리 액션
   upsertEmployee: (
     employee: Omit<Employee, 'id' | 'org_id' | 'created_at' | 'updated_at'> & {
       id?: string;
@@ -391,7 +342,7 @@ export interface BaleSyncContextValue {
   ) => CalendarStickyMemo | null;
   deleteCalendarMemo: (id: string) => void;
 
-  // 매출 · 손익 관리(/admin/finance) 및 '옷장정리' 수거매입 연동 액션
+  // 매출 · 손익 관리(/admin/finance · 온누리LD무역 단독 손익) 액션
   upsertFinanceEntry: (
     entry: Omit<FinanceEntry, 'id' | 'org_id' | 'month_key' | 'created_at' | 'updated_at'> & {
       id?: string;
@@ -403,10 +354,6 @@ export interface BaleSyncContextValue {
     shipmentId: string,
     cost: ShipmentFinanceCost
   ) => Shipment | null;
-  saveOtzzangSnapshot: (
-    snapshot: Omit<OtzzangPurchaseSnapshot, 'id'>
-  ) => OtzzangPurchaseSnapshot;
-  deleteOtzzangSnapshot: (snapshotId: string) => void;
 }
 
 const BaleSyncContext = createContext<BaleSyncContextValue | null>(null);
@@ -637,7 +584,6 @@ function normalizeClientSnapshot(
   const needsLeaveMigration = !Array.isArray(snapshot.leaveRecords);
   const needsCalendarMigration = !Array.isArray(snapshot.calendarMemos);
   const needsFinanceMigration = !Array.isArray(snapshot.financeEntries);
-  const needsOtzzangMigration = !Array.isArray(snapshot.otzzangSnapshots);
 
   if (
     nextName === snapshot.organization.name &&
@@ -651,8 +597,7 @@ function normalizeClientSnapshot(
     !needsAttendanceMigration &&
     !needsLeaveMigration &&
     !needsCalendarMigration &&
-    !needsFinanceMigration &&
-    !needsOtzzangMigration
+    !needsFinanceMigration
   ) {
     return snapshot;
   }
@@ -690,9 +635,6 @@ function normalizeClientSnapshot(
     financeEntries: needsFinanceMigration
       ? createInitialSeedFinanceEntries()
       : snapshot.financeEntries,
-    otzzangSnapshots: needsOtzzangMigration
-      ? createInitialSeedOtzzangSnapshots()
-      : snapshot.otzzangSnapshots,
   };
 }
 
@@ -725,8 +667,6 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   const [isAdminAuthLoaded, setIsAdminAuthLoaded] = useState<boolean>(false);
   const adminRoleRef = useRef<AdminRole | null>(null);
   adminRoleRef.current = adminRole;
-  const [staffEmployeeId, setStaffEmployeeId] = useState<string | null>(null);
-  const [isStaffAuthLoaded, setIsStaffAuthLoaded] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_WORK_DATE);
   const [currency, setCurrencyState] = useState<CurrencyCode>('USD');
   const [exchangeRateMeta, setExchangeRateMeta] = useState<ExchangeRateMeta>({
@@ -1189,15 +1129,10 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
         setAdminRole(savedRole);
         adminRoleRef.current = savedRole;
       }
-      const savedStaffId = window.localStorage.getItem(STAFF_AUTH_STORAGE_KEY);
-      if (savedStaffId) {
-        setStaffEmployeeId(savedStaffId);
-      }
     } catch {
       // 스토리지 비활성 환경 폴백
     } finally {
       setIsAdminAuthLoaded(true);
-      setIsStaffAuthLoaded(true);
     }
 
     void refreshExchangeRate(false);
@@ -2986,247 +2921,8 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   }, [commitMutation]);
 
   // -------------------------------------------------------------------------
-  // 직원 셀프 포털(/staff) 인증 · 인사 · 비자 · 근태 · 연차 승인 · 캘린더 메모
+  // 사무실 통합 인사 · 비자 · 근태 · 연차 관리 · 캘린더 메모
   // -------------------------------------------------------------------------
-
-  const registerStaffAccount = useCallback(
-    (params: {
-      loginId: string;
-      password: string;
-      nameKo: string;
-      nameEn?: string;
-      nationality?: string;
-      isForeigner?: boolean;
-      phone?: string;
-      department?: string;
-    }): { ok: boolean; employee?: Employee; error?: string } => {
-      const cleanId = params.loginId.trim().toLowerCase();
-      const cleanPw = params.password.trim();
-      const cleanName = params.nameKo.trim();
-
-      if (!/^[a-z0-9._-]{3,24}$/.test(cleanId)) {
-        return {
-          ok: false,
-          error:
-            '아이디는 영문 소문자·숫자 3~24자로 입력해 주세요. (3-24 lowercase letters/numbers)',
-        };
-      }
-      if (cleanPw.length < 4) {
-        return {
-          ok: false,
-          error: '비밀번호는 4자 이상 입력해 주세요. (Password min 4 chars)',
-        };
-      }
-      if (!cleanName) {
-        return {
-          ok: false,
-          error: '이름을 입력해 주세요. (Name is required)',
-        };
-      }
-
-      return commitMutation<{
-        ok: boolean;
-        employee?: Employee;
-        error?: string;
-      }>((base) => {
-        const list = base.employees ?? [];
-        const dup = list.some(
-          (e) => (e.login_id ?? '').trim().toLowerCase() === cleanId
-        );
-        if (dup) {
-          return {
-            result: {
-              ok: false,
-              error: '이미 사용 중인 아이디입니다. (ID already exists)',
-            },
-          };
-        }
-
-        const nowIso = new Date().toISOString();
-        const today = new Date().toISOString().slice(0, 10);
-        const isForeign = params.isForeigner ?? true;
-
-        const created: Employee = {
-          id: generateEntityId('emp'),
-          org_id: base.organization.id,
-          login_id: cleanId,
-          password: cleanPw,
-          name_ko: cleanName,
-          name_en: (params.nameEn ?? '').trim() || cleanName.toUpperCase(),
-          photo_data_url: null,
-          nationality:
-            (params.nationality ?? '').trim() ||
-            (isForeign ? '외국인 (Foreign)' : '대한민국 (Korea)'),
-          is_foreigner: isForeign,
-          department: (params.department ?? '').trim() || '현장 작업팀 (Field)',
-          position: '작업자',
-          hire_date: today,
-          status: 'ACTIVE',
-          phone: (params.phone ?? '').trim(),
-          address: '',
-          visa_type: isForeign ? 'E-9' : 'NONE',
-          pay_type: 'HOURLY',
-          base_pay_krw: 10030,
-          overtime_multiplier: 1.5,
-          holiday_multiplier: 1.5,
-          monthly_allowance_krw: 0,
-          monthly_deduction_krw: 0,
-          annual_leave_total: 11,
-          created_at: nowIso,
-          updated_at: nowIso,
-        };
-
-        setStaffEmployeeId(created.id);
-        try {
-          window.localStorage.setItem(STAFF_AUTH_STORAGE_KEY, created.id);
-        } catch {
-          // 무시
-        }
-
-        const auditEntry: AuditLogEntry = {
-          id: generateEntityId('audit'),
-          timestamp: nowIso,
-          work_date: selectedDate,
-          actor_type: 'FIELD',
-          actor_name: created.name_ko,
-          action: 'EMPLOYEE_UPDATED',
-          summary: `[직원 셀프 가입] ${created.name_ko} (ID: ${cleanId}) 신규 등록`,
-        };
-
-        return {
-          nextState: {
-            ...base,
-            employees: [created, ...list],
-            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
-          },
-          result: { ok: true, employee: created },
-        };
-      });
-    },
-    [commitMutation, selectedDate]
-  );
-
-  const loginStaff = useCallback(
-    (
-      loginId: string,
-      password: string
-    ): { ok: boolean; employee?: Employee; error?: string } => {
-      const cleanId = loginId.trim().toLowerCase();
-      const cleanPw = password.trim();
-      const list = stateRef.current.employees ?? [];
-      const matched = list.find(
-        (e) => (e.login_id ?? '').trim().toLowerCase() === cleanId
-      );
-      if (!matched) {
-        return {
-          ok: false,
-          error:
-            '등록되지 않은 직원 아이디입니다. 회원가입을 먼저 진행하세요. (Account not found)',
-        };
-      }
-      if (matched.status === 'RESIGNED') {
-        return {
-          ok: false,
-          error: '퇴사 처리된 계정입니다. 사무실에 문의하세요. (Resigned account)',
-        };
-      }
-      const expectedPw = (matched.password ?? '1234').trim();
-      if (cleanPw !== expectedPw) {
-        return {
-          ok: false,
-          error: '비밀번호가 일치하지 않습니다. (Incorrect password)',
-        };
-      }
-
-      setStaffEmployeeId(matched.id);
-      try {
-        window.localStorage.setItem(STAFF_AUTH_STORAGE_KEY, matched.id);
-      } catch {
-        // 무시
-      }
-      return { ok: true, employee: matched };
-    },
-    []
-  );
-
-  const logoutStaff = useCallback(() => {
-    setStaffEmployeeId(null);
-    try {
-      window.localStorage.removeItem(STAFF_AUTH_STORAGE_KEY);
-    } catch {
-      // 무시
-    }
-  }, []);
-
-  const updateOwnStaffProfile = useCallback(
-    (
-      employeeId: string,
-      patch: Partial<
-        Pick<
-          Employee,
-          | 'name_ko'
-          | 'name_en'
-          | 'photo_data_url'
-          | 'nationality'
-          | 'is_foreigner'
-          | 'phone'
-          | 'emergency_contact'
-          | 'address'
-          | 'visa_type'
-          | 'arc_number'
-          | 'passport_number'
-          | 'visa_expiry_date'
-          | 'passport_expiry_date'
-          | 'contract_expiry_date'
-          | 'visa_note'
-          | 'bank_name'
-          | 'bank_account'
-          | 'bank_holder'
-          | 'password'
-        >
-      >
-    ): { ok: boolean; error?: string } => {
-      return commitMutation<{ ok: boolean; error?: string }>((base) => {
-        const list = base.employees ?? [];
-        const existing = list.find((e) => e.id === employeeId);
-        if (!existing) {
-          return { result: { ok: false, error: '직원 정보를 찾을 수 없습니다.' } };
-        }
-
-        const nowIso = new Date().toISOString();
-        const updated: Employee = {
-          ...existing,
-          ...patch,
-          // 직원은 급여 단가·총 연차·재직 상태를 임의로 변경할 수 없도록 보호
-          pay_type: existing.pay_type,
-          base_pay_krw: existing.base_pay_krw,
-          annual_leave_total: existing.annual_leave_total,
-          status: existing.status,
-          updated_at: nowIso,
-        };
-
-        const auditEntry: AuditLogEntry = {
-          id: generateEntityId('audit'),
-          timestamp: nowIso,
-          work_date: selectedDate,
-          actor_type: 'FIELD',
-          actor_name: updated.name_ko,
-          action: 'EMPLOYEE_UPDATED',
-          summary: `[직원 본인 정보 수정] ${updated.name_ko} 프로필/비자/계좌 업데이트`,
-        };
-
-        return {
-          nextState: {
-            ...base,
-            employees: list.map((e) => (e.id === employeeId ? updated : e)),
-            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
-          },
-          result: { ok: true },
-        };
-      });
-    },
-    [commitMutation, selectedDate]
-  );
 
   const upsertEmployee = useCallback(
     (
@@ -3805,7 +3501,7 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
   );
 
   // -------------------------------------------------------------------------
-  // 매출 · 손익 관리(/admin/finance) 및 '옷장정리' 수거매입 연동 액션
+  // 매출 · 손익 관리(/admin/finance · 온누리LD무역 단독 손익) 액션
   // -------------------------------------------------------------------------
 
   const upsertFinanceEntry = useCallback(
@@ -4040,71 +3736,6 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
     [commitMutation, getAdminActor]
   );
 
-  const saveOtzzangSnapshot = useCallback(
-    (payload: Omit<OtzzangPurchaseSnapshot, 'id'>): OtzzangPurchaseSnapshot => {
-      return commitMutation<OtzzangPurchaseSnapshot>((base) => {
-        const list = base.otzzangSnapshots ?? [];
-        const nowIso = new Date().toISOString();
-        // 같은 월 + 같은 지점(partner_id)이면 중복 누적 방지 위해 최신 스냅샷으로 덮어씀
-        const existing = list.find(
-          (s) =>
-            s.month_key === payload.month_key &&
-            s.partner_id === payload.partner_id
-        );
-        const saved: OtzzangPurchaseSnapshot = {
-          ...payload,
-          id: existing?.id ?? generateEntityId('otz'),
-          synced_at: payload.synced_at || nowIso,
-        };
-        const nextList = existing
-          ? list.map((s) => (s.id === existing.id ? saved : s))
-          : [saved, ...list];
-
-        const adminActor = getAdminActor();
-        const auditEntry: AuditLogEntry = {
-          id: generateEntityId('audit'),
-          timestamp: nowIso,
-          work_date: selectedDate,
-          actor_type: adminActor.actor_type,
-          actor_name: adminActor.actor_name,
-          action: 'OTZZANG_SYNCED',
-          summary: `[옷장정리 연동] ${saved.month_key} ${saved.partner_name} · ${
-            saved.total_tx_count
-          }건 / ${saved.total_weight_kg.toLocaleString(
-            'en-US'
-          )}kg / ₩${saved.total_payout_krw.toLocaleString('en-US')}`,
-        };
-
-        return {
-          nextState: {
-            ...base,
-            otzzangSnapshots: nextList,
-            auditLogs: prependAuditLog(base.auditLogs, auditEntry),
-          },
-          result: saved,
-        };
-      });
-    },
-    [commitMutation, getAdminActor, selectedDate]
-  );
-
-  const deleteOtzzangSnapshot = useCallback(
-    (snapshotId: string) => {
-      commitMutation((base) => {
-        const list = base.otzzangSnapshots ?? [];
-        if (!list.some((s) => s.id === snapshotId)) return { result: undefined };
-        return {
-          nextState: {
-            ...base,
-            otzzangSnapshots: list.filter((s) => s.id !== snapshotId),
-          },
-          result: undefined,
-        };
-      });
-    },
-    [commitMutation]
-  );
-
   const selectedComputedStocks = useMemo(
     () => getComputedStocks(selectedDate),
     [getComputedStocks, selectedDate]
@@ -4160,12 +3791,6 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       heartbeatDevice,
       revokeDevice,
       resetDemoData,
-      staffEmployeeId,
-      isStaffAuthLoaded,
-      registerStaffAccount,
-      loginStaff,
-      logoutStaff,
-      updateOwnStaffProfile,
       upsertEmployee,
       deleteEmployee,
       saveAttendanceRecord,
@@ -4180,8 +3805,6 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       deleteFinanceEntry,
       copyRecurringExpensesFromPrevMonth,
       updateShipmentFinanceCost,
-      saveOtzzangSnapshot,
-      deleteOtzzangSnapshot,
     }),
     [
       state,
@@ -4229,12 +3852,6 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       heartbeatDevice,
       revokeDevice,
       resetDemoData,
-      staffEmployeeId,
-      isStaffAuthLoaded,
-      registerStaffAccount,
-      loginStaff,
-      logoutStaff,
-      updateOwnStaffProfile,
       upsertEmployee,
       deleteEmployee,
       saveAttendanceRecord,
@@ -4249,8 +3866,6 @@ export function BaleSyncProvider({ children }: { children: React.ReactNode }) {
       deleteFinanceEntry,
       copyRecurringExpensesFromPrevMonth,
       updateShipmentFinanceCost,
-      saveOtzzangSnapshot,
-      deleteOtzzangSnapshot,
     ]
   );
 

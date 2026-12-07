@@ -291,10 +291,6 @@ function FieldPairContent() {
           className="flex items-center justify-center gap-4 pt-1 text-[11px]"
           style={{ color: 'var(--ux-ink-3)' }}
         >
-          <Link href="/staff" className="hover:underline font-medium">
-            {t('직원 전용 앱 (/staff)', 'Staff Portal (/staff)')}
-          </Link>
-          <span>·</span>
           <Link href="/admin/devices" className="hover:underline font-medium">
             {t('사무실 PC 관리', 'Office Admin')}
           </Link>

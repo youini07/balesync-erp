@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   CreditCard,
   Globe2,
-  KeyRound,
   Lock,
   Trash2,
   UserRound,
@@ -41,7 +40,7 @@ export interface EmployeeProfileModalProps {
 }
 
 /**
- * 직원 등록 · 수정 모달 (증명사진 자동 압축 + 인적/연락/주소 + 외국인 비자 + 급여/계좌 + 셀프 로그인 ID)
+ * 직원 등록 · 수정 모달 (증명사진 자동 압축 + 인적/연락/주소 + 외국인 비자 + 급여/계좌 · 사무실 통합 관리)
  */
 export function EmployeeProfileModal({
   open,
@@ -88,10 +87,6 @@ export function EmployeeProfileModal({
   const [bankHolder, setBankHolder] = useState('');
   const [annualLeaveTotal, setAnnualLeaveTotal] = useState('15');
 
-  // 직원 셀프 포털 로그인 계정
-  const [loginId, setLoginId] = useState('');
-  const [password, setPassword] = useState('');
-
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -131,8 +126,6 @@ export function EmployeeProfileModal({
       setBankAccount(editingEmployee.bank_account ?? '');
       setBankHolder(editingEmployee.bank_holder ?? '');
       setAnnualLeaveTotal(String(editingEmployee.annual_leave_total ?? 15));
-      setLoginId(editingEmployee.login_id ?? '');
-      setPassword(editingEmployee.password ?? '');
     } else {
       const today = new Date().toISOString().slice(0, 10);
       setPhotoDataUrl(null);
@@ -165,8 +158,6 @@ export function EmployeeProfileModal({
       setBankAccount('');
       setBankHolder('');
       setAnnualLeaveTotal(String(recommendAnnualLeaveDays(today)));
-      setLoginId('');
-      setPassword('1234');
     }
   }, [editingEmployee, open]);
 
@@ -190,8 +181,8 @@ export function EmployeeProfileModal({
 
     const res = onSave({
       id: editingEmployee?.id,
-      login_id: loginId.trim() || undefined,
-      password: password.trim() || editingEmployee?.password || '1234',
+      login_id: editingEmployee?.login_id,
+      password: editingEmployee?.password,
       name_ko: nameKo.trim(),
       name_en: nameEn.trim() || nameKo.trim().toUpperCase(),
       photo_data_url: photoDataUrl,
@@ -888,35 +879,6 @@ export function EmployeeProfileModal({
                   </div>
                 );
               })()}
-            </div>
-
-            {/* 4. 직원 셀프 포털(/staff) 로그인 계정 */}
-            <div className="lx-sub rounded-xl p-4 space-y-2.5">
-              <div className="flex items-center gap-2 font-extrabold text-xs">
-                <KeyRound className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
-                <span>직원 셀프 포털 (/staff) 로그인 계정</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label className="font-bold">로그인 아이디 (영문 소문자·숫자)</label>
-                  <input
-                    value={loginId}
-                    onChange={(e) => setLoginId(e.target.value)}
-                    placeholder="예: somchai"
-                    className="lx-input w-full h-8 px-2.5 font-mono"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold">비밀번호 (초기값 1234)</label>
-                  <input
-                    type="text"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="1234"
-                    className="lx-input w-full h-8 px-2.5 font-mono"
-                  />
-                </div>
-              </div>
             </div>
           </div>
 

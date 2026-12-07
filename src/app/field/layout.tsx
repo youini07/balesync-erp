@@ -3,7 +3,7 @@ import React from 'react';
 
 /**
  * 현장 베일 카운터 독립 PWA 웹앱 레이아웃 (/field/*)
- * - /manifest-field.webmanifest 를 바인딩하여 직원 웹앱(/staff)과 별개의 앱으로 홈 화면에 설치됩니다.
+ * - /manifest-field.webmanifest 를 바인딩하여 공장 태블릿·스마트폰 홈 화면에 독립 앱으로 설치됩니다.
  * - 아이콘은 온누리LD무역 공식 골드 LD 마크로 통일되어 있습니다.
  */
 export const metadata: Metadata = {

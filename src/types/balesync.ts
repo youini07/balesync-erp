@@ -100,13 +100,13 @@ export type CalendarMemoStickerKey =
   | 'check'
   | 'sparkles';
 
-/** 8. employees (직원 인사·외국인 비자·급여·계좌·셀프 로그인 계정) */
+/** 8. employees (직원 인사·외국인 비자·급여·계좌 — 사무실 PC 통합 관리) */
 export interface Employee {
   id: string;
   org_id: string;
-  /** 직원 셀프 포털(/staff) 로그인 아이디 (소문자 정규화, 고유값) */
+  /** @deprecated 레거시 호환용 선택 필드 (직원 개인 로그인 폐지, 사무실 통합 관리) */
   login_id?: string;
-  /** 직원 셀프 포털(/staff) 비밀번호 (초기 기본값 '1234', 직원 가입 시 직접 지정) */
+  /** @deprecated 레거시 호환용 선택 필드 (직원 개인 로그인 폐지) */
   password?: string;
   name_ko: string;
   /** 여권 영문 성명 */
@@ -193,7 +193,7 @@ export interface CalendarStickyMemo {
   content: string;
   isPinned: boolean;
   isDone: boolean;
-  /** 사장님 전용 나만보기 (true 시 직원 앱 /staff 캘린더에 표시되지 않음) */
+  /** 대표(Owner) 전용 나만보기 (true 시 대표 계정에서만 열람 가능) */
   isPrivate?: boolean;
   authorName: string | null;
   createdAt: string;
@@ -421,7 +421,7 @@ export interface OtzzangDriverTotal {
   payout_krw: number;
 }
 
-/** 13. otzzang_snapshots ('옷장정리' api.ot-zzang.com 월별 수거·매입 정산 동기화 원장) */
+/** @deprecated 레거시 호환용 외부 수거·매입 스냅샷 타입 (현재 온누리 단독 손익 집계로 미사용) */
 export interface OtzzangPurchaseSnapshot {
   id: string;
   /** 동기화 대상 월 YYYY-MM */
@@ -528,7 +528,7 @@ export interface BaleSyncStateSnapshot {
   calendarMemos?: CalendarStickyMemo[];
   /** 매출·손익 수동 수지전표 (내수매출 · 고정비 · 운영비) */
   financeEntries?: FinanceEntry[];
-  /** '옷장정리' 실시간/엑셀 연동 월별 수거매입 정산 스냅샷 */
+  /** @deprecated 레거시 스냅샷 호환용 선택 필드 (외부 연동 제거, 손익 계산에서 제외) */
   otzzangSnapshots?: OtzzangPurchaseSnapshot[];
 }
 

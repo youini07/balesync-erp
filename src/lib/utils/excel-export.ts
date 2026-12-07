@@ -872,8 +872,8 @@ export async function exportMonthlyPayrollExcel({
 }
 
 /**
- * 7. 월간 통합 손익계산서 (P&L) 5시트 엑셀 출력
- * - 1_손익요약표 / 2_수출매출비용 / 3_옷장정리수거매입 / 4_직원급여요약 / 5_수지전표원장
+ * 7. 월간 통합 손익계산서 (P&L) 4시트 엑셀 출력
+ * - 1_손익요약표 / 2_수출매출비용 / 3_직원급여요약 / 4_수지전표원장
  */
 export async function exportMonthlyFinanceExcel({
   orgName = '온누리엘디 무역 (Onnuri LD Trading)',
@@ -906,13 +906,7 @@ export async function exportMonthlyFinanceExcel({
     ['매출 (+)', '내수 · 부산물 기타 매출', summary.otherRevenueKrw, '수동 수지전표 합산'],
     ['소계', '총 매출 (Total Revenue)', summary.totalRevenueKrw, ''],
     [],
-    [
-      '비용 (−)',
-      '옷장정리 수거 매입비',
-      summary.otzzangPurchaseKrw,
-      `${summary.otzzangTxCount}건 / ${summary.otzzangWeightKg.toLocaleString('en-US')}kg`,
-    ],
-    ['비용 (−)', '외부 사입 · 도매 매입비', summary.externalPurchaseKrw, ''],
+    ['비용 (−)', '원물 · 수거 매입비', summary.totalPurchaseKrw, '수동 수지전표 합산'],
     [
       '비용 (−)',
       '수출 물류 · 통관 비용',
@@ -935,8 +929,6 @@ export async function exportMonthlyFinanceExcel({
       `영업이익률 ${summary.marginPct}%`,
     ],
     ['지표', 'kg당 평균 수출단가', summary.exportPricePerKgKrw, '₩/kg'],
-    ['지표', 'kg당 옷장정리 매입단가', summary.purchasePricePerKgKrw, '₩/kg'],
-    ['지표', 'kg당 마진 스프레드', summary.spreadPerKgKrw, '₩/kg'],
   ]);
   summarySheet['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 18 }, { wch: 42 }];
   XLSX.utils.book_append_sheet(wb, summarySheet, '1_손익요약표');
@@ -984,37 +976,7 @@ export async function exportMonthlyFinanceExcel({
   ]);
   XLSX.utils.book_append_sheet(wb, shipSheet, '2_수출매출비용');
 
-  // 시트 3: 옷장정리 수거매입 내역
-  const otzRows: (string | number)[][] = [
-    ['지점명', '기간', '연동방식', '완료건수', '수거중량(kg)', '총매입지급액(₩)', '동기화시각'],
-    ...summary.monthOtzzangSnapshots.map((s) => [
-      s.partner_name,
-      `${s.start_date} ~ ${s.end_date}`,
-      s.source,
-      s.total_tx_count,
-      s.total_weight_kg,
-      s.total_payout_krw,
-      s.synced_at,
-    ]),
-    [],
-    ['지점명', '품목분류', '단위', '수량', '매입소계(₩)'],
-    ...summary.monthOtzzangSnapshots.flatMap((s) =>
-      s.category_totals.map((c) => [
-        s.partner_name,
-        c.category_label,
-        c.unit_type,
-        c.quantity,
-        c.subtotal_krw,
-      ])
-    ),
-  ];
-  XLSX.utils.book_append_sheet(
-    wb,
-    XLSX.utils.aoa_to_sheet(otzRows),
-    '3_옷장정리수거매입'
-  );
-
-  // 시트 4: 직원 급여 요약
+  // 시트 3: 직원 급여 요약
   const paySheet = XLSX.utils.aoa_to_sheet([
     ['직원명', '급여방식', '기준액(₩)', '총지급액(Gross)', '공제액(₩)', '실지급액(Net)'],
     ...summary.payrollRows.map((p) => [
@@ -1026,9 +988,9 @@ export async function exportMonthlyFinanceExcel({
       p.netPayKrw,
     ]),
   ]);
-  XLSX.utils.book_append_sheet(wb, paySheet, '4_직원급여요약');
+  XLSX.utils.book_append_sheet(wb, paySheet, '3_직원급여요약');
 
-  // 시트 5: 수동 수지전표 원장
+  // 시트 4: 수동 수지전표 원장
   const ledgerSheet = XLSX.utils.aoa_to_sheet([
     ['거래일', '구분', '계정과목', '적요', '거래처', '고정비여부', '금액(₩)', '메모'],
     ...summary.monthEntries.map((e) => [
@@ -1042,7 +1004,7 @@ export async function exportMonthlyFinanceExcel({
       e.memo ?? '',
     ]),
   ]);
-  XLSX.utils.book_append_sheet(wb, ledgerSheet, '5_수지전표원장');
+  XLSX.utils.book_append_sheet(wb, ledgerSheet, '4_수지전표원장');
 
   XLSX.writeFile(wb, `온누리엘디_월간손익계산서_${summary.month}.xlsx`);
 }

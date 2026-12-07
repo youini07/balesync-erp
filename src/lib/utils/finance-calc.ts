@@ -7,9 +7,6 @@ import type {
   FinanceCategoryKey,
   FinanceEntry,
   FinanceEntryKind,
-  OtzzangCategoryTotal,
-  OtzzangDailyTotal,
-  OtzzangPurchaseSnapshot,
   Shipment,
   ShipmentFinanceCost,
   StockLedgerEntry,
@@ -17,7 +14,7 @@ import type {
 
 /**
  * 온누리엘디 무역 — 통합 매출 · 비용 · 손익(P&L) 자동 집계 엔진
- * - 컨테이너 수출 매출/비용 + 옷장정리 수거매입비 + 직원 급여 + 수동 수지전표를 단일 월간 손익으로 합산합니다.
+ * - 컨테이너 수출 매출/비용 + 원물·수거 매입비 + 직원 급여 + 수동 수지전표를 단일 월간 손익으로 합산합니다.
  */
 
 export const FINANCE_CATEGORY_META: Record<
@@ -44,8 +41,8 @@ export const FINANCE_CATEGORY_META: Record<
   },
   EXTERNAL_PURCHASE: {
     kind: 'EXPENSE',
-    ko: '외부 사입 · 도매 매입',
-    en: 'External Purchase',
+    ko: '원물 · 수거 매입',
+    en: 'Raw Material Purchase',
     group: 'PURCHASE',
   },
   EXPORT_LOGISTICS: {
@@ -162,9 +159,6 @@ export interface MonthlyFinanceSummary {
   otherRevenueKrw: number;
   totalRevenueKrw: number;
   // 비용 (4대 대분류)
-  otzzangPurchaseKrw: number;
-  otzzangWeightKg: number;
-  otzzangTxCount: number;
   externalPurchaseKrw: number;
   totalPurchaseKrw: number;
 
@@ -182,12 +176,10 @@ export interface MonthlyFinanceSummary {
   opsExpenseKrw: number;
   totalExpenseKrw: number;
 
-  // 순이익 및 핵심 단가/수율 지표
+  // 순이익 및 핵심 단가/생산 지표
   netProfitKrw: number;
   marginPct: number;
   exportPricePerKgKrw: number;
-  purchasePricePerKgKrw: number;
-  spreadPerKgKrw: number;
   factoryProdWeightKg: number;
   factoryProdBales: number;
   factoryTrashWeightKg: number;
@@ -196,7 +188,6 @@ export interface MonthlyFinanceSummary {
   shipmentRows: EnrichedShipmentFinance[];
   payrollRows: MonthlyPayrollRow[];
   monthEntries: FinanceEntry[];
-  monthOtzzangSnapshots: OtzzangPurchaseSnapshot[];
   opsByCategory: Array<{ category: FinanceCategoryKey; ko: string; amountKrw: number }>;
 }
 
@@ -239,7 +230,6 @@ export function computeMonthlyFinanceSummary(params: {
   employees: Employee[];
   attendanceRecords: AttendanceRecord[];
   financeEntries: FinanceEntry[];
-  otzzangSnapshots: OtzzangPurchaseSnapshot[];
 }): MonthlyFinanceSummary {
   const {
     month,
@@ -252,7 +242,6 @@ export function computeMonthlyFinanceSummary(params: {
     employees,
     attendanceRecords,
     financeEntries,
-    otzzangSnapshots,
   } = params;
 
   const fallbackFx = exchangeRateKrw > 0 ? exchangeRateKrw : 1400;
@@ -330,22 +319,7 @@ export function computeMonthlyFinanceSummary(params: {
     };
   });
 
-  // 2. 옷장정리 수거매입 동기화 스냅샷 합산
-  const monthOtzzangSnapshots = otzzangSnapshots
-    .filter((snap) => snap.month_key === month)
-    .sort((a, b) => b.synced_at.localeCompare(a.synced_at));
-
-  let otzzangPurchaseKrw = 0;
-  let otzzangWeightKg = 0;
-  let otzzangTxCount = 0;
-  for (const snap of monthOtzzangSnapshots) {
-    otzzangPurchaseKrw += Math.max(0, Math.round(snap.total_payout_krw || 0));
-    otzzangWeightKg += Math.max(0, Number(snap.total_weight_kg || 0));
-    otzzangTxCount += Math.max(0, Math.round(snap.total_tx_count || 0));
-  }
-  otzzangWeightKg = Number(otzzangWeightKg.toFixed(1));
-
-  // 3. 직원 급여 자동 합산 (/admin/employees 엔진 재사용)
+  // 2. 직원 급여 자동 합산 (/admin/employees 엔진 재사용)
   const payrollRows = employees
     .filter((e) => e.status !== 'RESIGNED')
     .map((emp) => computeMonthlyPayrollForEmployee(emp, attendanceRecords, month));
@@ -361,7 +335,7 @@ export function computeMonthlyFinanceSummary(params: {
     else hourlyPayrollKrw += r.grossPayKrw;
   }
 
-  // 4. 수동 수지전표 합산
+  // 3. 수동 수지전표 합산 (온누리 자체 원물·수거 매입 포함)
   const monthEntries = financeEntries
     .filter((e) => (e.month_key || e.entry_date.slice(0, 7)) === month)
     .sort((a, b) => b.entry_date.localeCompare(a.entry_date));
@@ -400,7 +374,7 @@ export function computeMonthlyFinanceSummary(params: {
     }))
     .sort((a, b) => b.amountKrw - a.amountKrw);
 
-  // 5. 당월 공장 생산 중량 & 쓰레기 중량 (옷장정리 수거 kg 대비 수율 대조용)
+  // 4. 당월 공장 생산 중량 & 쓰레기 중량
   let factoryProdBales = 0;
   let factoryProdWeightKg = 0;
   for (const tx of ledger) {
@@ -416,9 +390,9 @@ export function computeMonthlyFinanceSummary(params: {
       .toFixed(1)
   );
 
-  // 6. 최종 합계
+  // 5. 최종 합계 (온누리LD무역 단독 손익 — 외부 연동 미포함)
   const totalRevenueKrw = exportRevenueKrw + otherRevenueKrw;
-  const totalPurchaseKrw = otzzangPurchaseKrw + externalPurchaseKrw;
+  const totalPurchaseKrw = externalPurchaseKrw;
   const totalExportCostKrw = shipmentCostKrw + manualExportCostKrw;
   const totalPayrollKrw = employeePayrollGrossKrw + extraPayrollKrw;
   const totalExpenseKrw =
@@ -431,12 +405,6 @@ export function computeMonthlyFinanceSummary(params: {
 
   const exportPricePerKgKrw =
     exportWeightKg > 0 ? Math.round(exportRevenueKrw / exportWeightKg) : 0;
-  const purchasePricePerKgKrw =
-    otzzangWeightKg > 0 ? Math.round(otzzangPurchaseKrw / otzzangWeightKg) : 0;
-  const spreadPerKgKrw =
-    exportPricePerKgKrw > 0 && purchasePricePerKgKrw > 0
-      ? exportPricePerKgKrw - purchasePricePerKgKrw
-      : 0;
 
   return {
     month,
@@ -450,9 +418,6 @@ export function computeMonthlyFinanceSummary(params: {
     preparingRevenueKrw,
     otherRevenueKrw,
     totalRevenueKrw,
-    otzzangPurchaseKrw,
-    otzzangWeightKg,
-    otzzangTxCount,
     externalPurchaseKrw,
     totalPurchaseKrw,
     shipmentCostKrw,
@@ -469,15 +434,12 @@ export function computeMonthlyFinanceSummary(params: {
     netProfitKrw,
     marginPct,
     exportPricePerKgKrw,
-    purchasePricePerKgKrw,
-    spreadPerKgKrw,
     factoryProdWeightKg: Math.round(factoryProdWeightKg),
     factoryProdBales,
     factoryTrashWeightKg,
     shipmentRows,
     payrollRows,
     monthEntries,
-    monthOtzzangSnapshots,
     opsByCategory,
   };
 }
@@ -495,153 +457,4 @@ export function formatCompactKrw(amountKrw: number): string {
     return `${sign}${Math.round(abs / 10_000).toLocaleString('en-US')}만`;
   }
   return `${sign}${abs.toLocaleString('en-US')}`;
-}
-
-function parseLooseNumber(val: unknown): number {
-  if (typeof val === 'number' && Number.isFinite(val)) return val;
-  if (typeof val === 'string') {
-    const cleaned = val.replace(/[^0-9.-]/g, '');
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? n : 0;
-  }
-  return 0;
-}
-
-/**
- * '옷장정리'에서 출력한 [세무제출용_사입내역명세서_*.xlsx] 엑셀 파일을 읽어
- * OtzzangPurchaseSnapshot 객체로 변환합니다. (오프라인/백업 연동용)
- */
-export async function parseOtzzangTaxPurchaseExcel(
-  file: File,
-  fallbackMonth: string
-): Promise<Omit<OtzzangPurchaseSnapshot, 'id' | 'synced_at'>> {
-  const XLSX = await import('xlsx');
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
-
-  const sheetNames = wb.SheetNames;
-  const coverSheetName =
-    sheetNames.find((n) => n.includes('사입총괄') || n.includes('1_')) ??
-    sheetNames[0];
-  const dailySheetName = sheetNames.find(
-    (n) => n.includes('일자별') || n.includes('4_')
-  );
-
-  if (!coverSheetName) {
-    throw new Error('엑셀 파일에서 시트를 찾을 수 없습니다.');
-  }
-
-  const coverRows = XLSX.utils.sheet_to_json<unknown[]>(
-    wb.Sheets[coverSheetName],
-    { header: 1, defval: '' }
-  );
-
-  let partnerName = '옷장정리 (엑셀 가져오기)';
-  let startDate = getMonthDateRange(fallbackMonth).startDate;
-  let endDate = getMonthDateRange(fallbackMonth).endDate;
-  let totalTxCount = 0;
-  let totalWeightKg = 0;
-  let totalUnitCount = 0;
-  let totalPayoutKrw = 0;
-  let evidencePhotoCount = 0;
-  const categoryTotals: OtzzangCategoryTotal[] = [];
-
-  for (let r = 0; r < coverRows.length; r++) {
-    const row = coverRows[r] || [];
-    const first = String(row[0] ?? '').trim();
-
-    if (first === '사업장 상호' && row[1]) {
-      partnerName = String(row[1]).trim();
-    }
-    if (first === '조회 대상 기간' && row[1]) {
-      const m = /(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})/.exec(
-        String(row[1])
-      );
-      if (m) {
-        startDate = m[1];
-        endDate = m[2];
-      }
-    }
-    if (first.includes('총 사입 완료 건수') && coverRows[r + 1]) {
-      const vals = coverRows[r + 1];
-      totalTxCount = Math.round(parseLooseNumber(vals[0]));
-      totalWeightKg = Number(parseLooseNumber(vals[1]).toFixed(1));
-      totalUnitCount = Math.round(parseLooseNumber(vals[2]));
-      totalPayoutKrw = Math.round(parseLooseNumber(vals[3]));
-      evidencePhotoCount = Math.round(parseLooseNumber(vals[4]));
-    }
-    if (first === '품목코드') {
-      for (let k = r + 1; k < coverRows.length; k++) {
-        const cr = coverRows[k] || [];
-        const code = String(cr[0] ?? '').trim();
-        if (!code || code === '합계' || code === '-') break;
-        const label = String(cr[1] ?? code).trim();
-        const unitRaw = String(cr[2] ?? 'kg').trim();
-        const qty = parseLooseNumber(cr[4]);
-        const subtotal = Math.round(parseLooseNumber(cr[6]));
-        categoryTotals.push({
-          category: code,
-          category_label: label,
-          unit_type: unitRaw.includes('대') ? 'UNIT' : 'KG',
-          quantity: Number(qty.toFixed(1)),
-          subtotal_krw: subtotal,
-        });
-      }
-    }
-  }
-
-  const dailyTotals: OtzzangDailyTotal[] = [];
-  if (dailySheetName) {
-    const dailyRows = XLSX.utils.sheet_to_json<unknown[]>(
-      wb.Sheets[dailySheetName],
-      { header: 1, defval: '' }
-    );
-    for (const row of dailyRows) {
-      const dateCell = String(row?.[0] ?? '').trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dateCell)) {
-        dailyTotals.push({
-          date: dateCell,
-          tx_count: Math.round(parseLooseNumber(row[1])),
-          weight_kg: Number(parseLooseNumber(row[2]).toFixed(1)),
-          payout_krw: Math.round(parseLooseNumber(row[4] ?? row[3])),
-        });
-      }
-    }
-  }
-
-  // 총괄 시트에서 못 찾은 경우 일자별 시트에서 합산 폴백
-  if (totalPayoutKrw === 0 && dailyTotals.length > 0) {
-    totalTxCount = dailyTotals.reduce((s, d) => s + d.tx_count, 0);
-    totalWeightKg = Number(
-      dailyTotals.reduce((s, d) => s + d.weight_kg, 0).toFixed(1)
-    );
-    totalPayoutKrw = dailyTotals.reduce((s, d) => s + d.payout_krw, 0);
-  }
-
-  if (totalTxCount === 0 && totalPayoutKrw === 0 && totalWeightKg === 0) {
-    throw new Error(
-      '옷장정리 사입내역명세서(.xlsx) 형식의 데이터를 찾지 못했습니다. [1_사입총괄표] 또는 [4_일자별사입집계] 시트를 확인해 주세요.'
-    );
-  }
-
-  const monthKey = /^\d{4}-\d{2}/.test(startDate)
-    ? startDate.slice(0, 7)
-    : fallbackMonth;
-
-  return {
-    month_key: monthKey,
-    source: 'EXCEL_IMPORT',
-    partner_id: `excel:${partnerName}`,
-    partner_name: partnerName,
-    start_date: startDate,
-    end_date: endDate,
-    total_tx_count: totalTxCount,
-    total_weight_kg: totalWeightKg,
-    total_unit_count: totalUnitCount,
-    total_payout_krw: totalPayoutKrw,
-    evidence_photo_count: evidencePhotoCount,
-    category_totals: categoryTotals,
-    daily_totals: dailyTotals,
-    note: `엑셀 파일 업로드: ${file.name}`,
-  };
 }

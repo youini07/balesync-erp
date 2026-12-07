@@ -240,7 +240,7 @@ export function FinanceLedgerTab({
               placeholder={
                 kind === 'INCOME'
                   ? '예: 고철·책 매각 정산'
-                  : '예: 공장 월세, 전기요금, 기사 급여'
+                  : '예: 원물 매입, 공장 월세, 전기요금'
               }
               className="lx-input w-full h-8 px-2.5"
             />
@@ -355,7 +355,7 @@ export function FinanceLedgerTab({
                     className="py-8 text-center text-xs"
                     style={{ color: 'var(--ux-ink-3)' }}
                   >
-                    등록된 수지전표가 없습니다. 위 폼에서 임대료·폐기물 처리비·부산물 매각 등을 입력하세요.
+                    등록된 수지전표가 없습니다. 위 폼에서 원물·수거 매입, 임대료, 폐기물 처리비, 부산물 매각 등을 입력하세요.
                   </td>
                 </tr>
               ) : (

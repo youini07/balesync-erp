@@ -538,23 +538,9 @@ export default function AdminLayout({
           ))}
         </nav>
 
-        {/* 사내 보조 앱 바로가기 (직원 포털 / 태블릿 APK) */}
+        {/* 현장 태블릿 앱 설치 바로가기 */}
         {!railCollapsed && (
-          <div className="px-2.5 pb-2.5 grid grid-cols-2 gap-1.5">
-            <Link
-              href="/staff"
-              prefetch
-              className="flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[11px] font-semibold transition-colors hover:opacity-85"
-              style={{
-                background: 'var(--ux-surface-2)',
-                color: 'var(--ux-ink-2)',
-                border: '1px solid var(--ux-line)',
-              }}
-              title="직원 셀프 포털 (/staff)"
-            >
-              <UserCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ux-mint)' }} />
-              <span className="truncate">직원 앱</span>
-            </Link>
+          <div className="px-2.5 pb-2.5">
             <Link
               href="/download"
               prefetch
@@ -564,10 +550,10 @@ export default function AdminLayout({
                 color: 'var(--ux-ink-2)',
                 border: '1px solid var(--ux-line)',
               }}
-              title="태블릿 설치 파일 (.apk)"
+              title="현장 태블릿 앱 설치 (.apk / 웹앱)"
             >
               <Download className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ux-accent)' }} />
-              <span className="truncate">태블릿 APK</span>
+              <span className="truncate">현장 태블릿 앱 (.apk)</span>
             </Link>
           </div>
         )}

@@ -578,14 +578,14 @@ export function LucianCalendarMemoDrawer({
                             : 'rgba(15,23,42,0.08)',
                           color: isPrivate ? '#FFFFFF' : activeColorSpec.textColor,
                         }}
-                        title="켜면 직원 앱(/staff) 캘린더에 표시되지 않습니다"
+                        title="켜면 대표(Owner) 계정에서만 보이는 비공개 메모로 저장됩니다"
                       >
                         {isPrivate ? (
                           <Lock className="w-3 h-3" />
                         ) : (
                           <Globe className="w-3 h-3" />
                         )}
-                        <span>{isPrivate ? '나만보기' : '직원 공유'}</span>
+                        <span>{isPrivate ? '나만보기' : '사무실 공유'}</span>
                       </button>
                     )}
                   </div>

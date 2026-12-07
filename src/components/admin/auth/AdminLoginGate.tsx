@@ -60,13 +60,6 @@ export function AdminLoginGate() {
 
         <div className="flex items-center gap-1.5">
           <Link
-            href="/staff"
-            className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs"
-          >
-            <UserCheck className="w-3.5 h-3.5" style={{ color: 'var(--ux-mint)' }} />
-            <span>직원 앱</span>
-          </Link>
-          <Link
             href="/field"
             className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs"
           >
@@ -244,16 +237,8 @@ export function AdminLoginGate() {
             className="pt-3 border-t flex items-center justify-between text-[11px]"
             style={{ borderColor: 'var(--ux-line)', color: 'var(--ux-ink-3)' }}
           >
-            <span>현장 작업자 · 직원 셀프 접속</span>
+            <span>현장 작업자 기기 접속</span>
             <div className="flex items-center gap-3 font-semibold">
-              <Link
-                href="/staff"
-                className="inline-flex items-center gap-0.5 hover:underline"
-                style={{ color: 'var(--ux-ink-2)' }}
-              >
-                <span>직원 앱</span>
-                <ArrowUpRight className="w-3 h-3" />
-              </Link>
               <Link
                 href="/field"
                 className="inline-flex items-center gap-0.5 hover:underline"

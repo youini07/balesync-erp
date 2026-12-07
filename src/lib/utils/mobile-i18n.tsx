@@ -7,7 +7,7 @@ export type MobileLang = 'ko' | 'en';
 const STORAGE_KEY = 'onnuri_mobile_lang';
 
 /**
- * 현장 기기(/field) 및 직원 전용 웹앱(/staff) 공용 한국어 ↔ 영어 모드 훅
+ * 현장 기기(/field) 및 앱 설치 센터(/download) 공용 한국어 ↔ 영어 모드 훅
  * - 외국인 직원이 한 번 EN으로 전환하면 재접속 시에도 영어 모드가 유지됩니다.
  */
 export function useMobileLang(): {

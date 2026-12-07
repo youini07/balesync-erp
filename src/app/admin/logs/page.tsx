@@ -135,10 +135,10 @@ const ACTION_META: Record<
     bg: 'var(--ux-accent-soft)',
   },
   OTZZANG_SYNCED: {
-    label: '옷장정리 연동',
+    label: '외부 연동 (구)',
     group: 'OTHER',
-    color: 'var(--ux-mint)',
-    bg: 'var(--ux-mint-soft)',
+    color: 'var(--ux-ink-3)',
+    bg: 'var(--ux-surface-2)',
   },
 };
 

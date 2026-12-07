@@ -10,7 +10,6 @@ import type {
   FinanceEntry,
   LeaveRecord,
   Organization,
-  OtzzangPurchaseSnapshot,
   PairedDevice,
   RealtimeFeedEvent,
   Shipment,
@@ -665,18 +664,15 @@ export function createInitialDemoState(): BaleSyncStateSnapshot {
     leaveRecords: createInitialSeedLeaves(),
     calendarMemos: createInitialSeedCalendarMemos(),
     financeEntries: createInitialSeedFinanceEntries(),
-    otzzangSnapshots: createInitialSeedOtzzangSnapshots(),
   };
 }
 
-/** 온누리엘디 무역 초기 샘플 직원·외국인 비자 데이터 (비자 D-Day 경고·연차 승인·급여 정산 시연용) */
+/** 온누리엘디 무역 초기 샘플 직원·외국인 비자 데이터 (비자 D-Day 경고·연차 관리·급여 정산 시연용) */
 export function createInitialSeedEmployees(): Employee[] {
   return [
     {
       id: 'emp-001',
       org_id: DEFAULT_ORG_ID,
-      login_id: 'kim',
-      password: '1234',
       name_ko: '김철수 반장',
       name_en: 'KIM CHULSOO',
       photo_data_url: null,
@@ -706,8 +702,6 @@ export function createInitialSeedEmployees(): Employee[] {
     {
       id: 'emp-002',
       org_id: DEFAULT_ORG_ID,
-      login_id: 'somchai',
-      password: '1234',
       name_ko: '솜차이',
       name_en: 'SOMCHAI SUKSAWAT',
       photo_data_url: null,
@@ -743,8 +737,6 @@ export function createInitialSeedEmployees(): Employee[] {
     {
       id: 'emp-003',
       org_id: DEFAULT_ORG_ID,
-      login_id: 'min',
-      password: '1234',
       name_ko: '민투',
       name_en: 'MIN THU AUNG',
       photo_data_url: null,
@@ -780,8 +772,6 @@ export function createInitialSeedEmployees(): Employee[] {
     {
       id: 'emp-004',
       org_id: DEFAULT_ORG_ID,
-      login_id: 'nguyen',
-      password: '1234',
       name_ko: '응우옌 안',
       name_en: 'NGUYEN VAN AN',
       photo_data_url: null,
@@ -940,7 +930,7 @@ export function createInitialSeedLeaves(): LeaveRecord[] {
       days: 1,
       reason: '개인 사정 (Personal errand)',
       status: 'APPROVED',
-      requested_by: 'STAFF_SELF',
+      requested_by: 'ADMIN',
       reviewed_by: '사장님 (Owner)',
       reviewed_at: '2026-12-01T14:00:00Z',
       created_at: '2026-12-01T10:15:00Z',
@@ -953,7 +943,7 @@ export function createInitialSeedLeaves(): LeaveRecord[] {
       days: 0.5,
       reason: '출입국사무소 비자 연장 방문 (Immigration office visit)',
       status: 'PENDING',
-      requested_by: 'STAFF_SELF',
+      requested_by: 'ADMIN',
       reviewed_by: null,
       reviewed_at: null,
       created_at: '2026-12-02T04:30:00Z',
@@ -1065,14 +1055,9 @@ export function createInitialSeedFinanceEntries(): FinanceEntry[] {
       amount_krw: 1450000,
       is_recurring: false,
       counterparty: '고물상 정산',
-      memo: '옷장정리 수거 부산물 국내 매각분',
+      memo: '공장 선별 부산물 국내 매각분',
       created_at: '2026-12-02T04:00:00Z',
       updated_at: '2026-12-02T04:00:00Z',
     },
   ];
-}
-
-/** 실제 옷장정리 연동 전에는 허위 매입 데이터를 넣지 않고 빈 배열로 초기화합니다. */
-export function createInitialSeedOtzzangSnapshots(): OtzzangPurchaseSnapshot[] {
-  return [];
 }

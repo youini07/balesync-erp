@@ -33,7 +33,7 @@ export interface BaleSyncCalendarViewProps {
   employees?: Employee[];
   leaveRecords?: LeaveRecord[];
   shipments?: Shipment[];
-  /** true 시 직원 포털(/staff) 전용: 나만보기(isPrivate) 메모 완전 차단 + 읽기 전용 */
+  /** true 시 읽기 전용 모드: 나만보기(isPrivate) 메모 숨김 및 편집 비활성 */
   readOnly?: boolean;
   canPrivate?: boolean;
   initialDate?: string;

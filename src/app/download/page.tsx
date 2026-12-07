@@ -10,9 +10,7 @@ import {
   ExternalLink,
   Globe2,
   ShieldCheck,
-  Smartphone,
   Tablet,
-  UserCheck,
 } from 'lucide-react';
 import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import {
@@ -40,8 +38,8 @@ function formatBytes(bytes: number | null): string {
 }
 
 /**
- * 온누리LD무역 — 통합 앱 설치 센터 (/download)
- * - 동일한 공식 골드 LD 마크로 통일된 2종 전용 앱(현장 베일 카운터 앱 + 직원 전용 웹앱) 설치 및 QR 공유
+ * 온누리LD무역 — 현장 앱 설치 센터 (/download)
+ * - 공식 골드 LD 마크가 적용된 현장 베일 카운터 전용 앱(APK · PWA 웹앱) 설치 및 QR 공유
  */
 export default function TabletDownloadPage() {
   const { lang, setLang, isEn, t } = useMobileLang();
@@ -124,7 +122,6 @@ export default function TabletDownloadPage() {
   }, [loading, meta, t]);
 
   const fieldUrl = `${origin}/field`;
-  const staffUrl = `${origin}/staff`;
 
   return (
     <div
@@ -158,19 +155,19 @@ export default function TabletDownloadPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* 브랜드 타이틀 스트립 */}
         <section className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <OnnuriBrandMark size="xl" />
             <div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                {t('온누리LD무역 전용 앱 설치', 'Onnuri LD Official Apps')}
+                {t('온누리LD무역 현장 앱 설치', 'Onnuri LD Field App')}
               </h1>
               <p className="text-xs mt-1" style={{ color: 'var(--ux-ink-3)' }}>
                 {t(
-                  '현장 베일 카운터 앱과 직원 전용 모바일 웹앱 모두 공식 LD 마크로 통일되어 있습니다. (한국어 · English 지원)',
-                  'Both the Field Bale Counter and Staff Portal share the official Onnuri LD icon (Korean & English).'
+                  '공장 현장 태블릿·스마트폰용 베일 카운터 전용 앱입니다. 공식 LD 마크가 적용되며 한국어 · English를 지원합니다.',
+                  'Official Onnuri LD Field Bale Counter app for factory tablets and smartphones (Korean & English).'
                 )}
               </p>
             </div>
@@ -189,11 +186,10 @@ export default function TabletDownloadPage() {
           </span>
         </section>
 
-        {/* 2종 앱 나란히 설치 카드 */}
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-          {/* 앱 1: 현장 베일 카운터 (APK + PWA 웹앱) */}
-          <div className="lx-card p-5 sm:p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-4">
+        {/* 현장 베일 카운터 단일 2단 설치 카드 (APK + PWA 웹앱) */}
+        <section>
+          <div className="lx-card p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-7 space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <OnnuriBrandMark size="lg" />
@@ -286,121 +282,32 @@ export default function TabletDownloadPage() {
               )}
             </div>
 
-            <LucianQrShareCard
-              url={fieldUrl}
-              header={
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
-                      {t('현장 기기 카메라 스캔', 'Scan with Field Device')}
+            <div className="lg:col-span-5">
+              <LucianQrShareCard
+                url={fieldUrl}
+                header={
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
+                        {t('현장 기기 카메라 스캔', 'Scan with Field Device')}
+                      </div>
+                      <div className="text-sm font-bold">
+                        {t('온누리LD 현장 웹앱 QR', 'Field Web App QR')}
+                      </div>
                     </div>
-                    <div className="text-sm font-bold">
-                      {t('온누리LD 현장 웹앱 QR', 'Field Web App QR')}
-                    </div>
+                    <Tablet className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
                   </div>
-                  <Tablet className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
-                </div>
-              }
-              footer={
-                <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  {t(
-                    'QR 스캔 후 상단 [앱 설치] 버튼을 누르면 홈 화면에 공식 LD 아이콘이 생성됩니다.',
-                    'Scan QR and tap [Install] at the top to add the LD icon to your home screen.'
-                  )}
-                </p>
-              }
-            />
-          </div>
-
-          {/* 앱 2: 직원 전용 모바일 웹앱 (/staff) */}
-          <div className="lx-card p-5 sm:p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <OnnuriBrandMark size="lg" />
-                  <div>
-                    <div className="text-base font-extrabold">
-                      {t('온누리LD 직원앱', 'Onnuri LD Staff App')}
-                    </div>
-                    <div className="text-[11px] font-mono" style={{ color: 'var(--ux-ink-3)' }}>
-                      /staff · {t('프로필·비자·근무시간·연차신청', 'Profile · Visa · Hours · Leave')}
-                    </div>
-                  </div>
-                </div>
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold shrink-0"
-                  style={{ background: 'var(--ux-accent-soft)', color: 'var(--ux-accent)' }}
-                >
-                  <UserCheck className="w-3 h-3" />
-                  PWA Web App
-                </span>
-              </div>
-
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--ux-ink-2)' }}>
-                {t(
-                  '직원 개인 스마트폰에 설치하는 전용 웹앱입니다. 직접 가입·로그인해 증명사진·비자·급여계좌를 등록하고, 월 근무시간 조회와 연차 신청을 할 수 있습니다.',
-                  'Personal smartphone web app for employees. Sign up to update ID photo, visa & bank account, view work hours, and submit leave requests.'
-                )}
-              </p>
-
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="lx-sub rounded-lg p-2.5">
-                  <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
-                    {t('설치 방식', 'Install')}
-                  </div>
-                  <div className="font-bold mt-0.5">
-                    {t('1초 웹앱', 'Instant PWA')}
-                  </div>
-                </div>
-                <div className="lx-sub rounded-lg p-2.5">
-                  <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
-                    {t('지원 기기', 'Platform')}
-                  </div>
-                  <div className="font-bold mt-0.5">Android · iOS</div>
-                </div>
-                <div className="lx-sub rounded-lg p-2.5">
-                  <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
-                    {t('언어', 'Language')}
-                  </div>
-                  <div className="font-bold mt-0.5">한 / EN</div>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href="/staff"
-                  className="lx-btn-primary h-9 px-3.5 inline-flex items-center gap-1.5 text-xs"
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>{t('직원 웹앱 열기 · 설치', 'Open Staff Web App')}</span>
-                </Link>
-              </div>
+                }
+                footer={
+                  <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
+                    {t(
+                      'QR 스캔 후 상단 [앱 설치] 버튼을 누르면 홈 화면에 공식 LD 아이콘이 생성됩니다.',
+                      'Scan QR and tap [Install] at the top to add the LD icon to your home screen.'
+                    )}
+                  </p>
+                }
+              />
             </div>
-
-            <LucianQrShareCard
-              url={staffUrl}
-              header={
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
-                      {t('직원 스마트폰 카메라 스캔', 'Scan with Employee Phone')}
-                    </div>
-                    <div className="text-sm font-bold">
-                      {t('온누리LD 직원 웹앱 QR', 'Staff Web App QR')}
-                    </div>
-                  </div>
-                  <UserCheck className="w-4 h-4" style={{ color: 'var(--ux-mint)' }} />
-                </div>
-              }
-              footer={
-                <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                  {t(
-                    '열린 화면 상단 [앱 설치]를 누르거나 Safari [공유 → 홈 화면에 추가]로 독립 앱처럼 사용합니다.',
-                    'Tap [Install] at the top (Android) or Share → Add to Home Screen (iPhone Safari).'
-                  )}
-                </p>
-              }
-            />
           </div>
         </section>
 
@@ -410,8 +317,8 @@ export default function TabletDownloadPage() {
             <ShieldCheck className="w-4 h-4" style={{ color: 'var(--ux-accent)' }} />
             <span>
               {t(
-                '한 스마트폰에 2개 앱을 따로 설치할 수 있습니다',
-                'Install Both Apps Separately on One Phone'
+                '기기별 1분 설치 가이드',
+                'Quick Install Guide by Device'
               )}
             </span>
           </div>
@@ -430,8 +337,8 @@ export default function TabletDownloadPage() {
                 {isEn ? '2. iPhone Web App (Safari)' : '2. 아이폰 웹앱 (Safari)'}
               </div>
               {t(
-                'Safari로 연 뒤 하단 [공유] → [홈 화면에 추가]를 누르면 온누리LD 현장 / 온누리LD 직원 앱이 각각 생성됩니다.',
-                'Open in Safari, tap [Share] → [Add to Home Screen] to create standalone Onnuri LD apps.'
+                'Safari로 연 뒤 하단 [공유] → [홈 화면에 추가]를 누르면 홈 화면에 온누리LD 현장 앱이 생성됩니다.',
+                'Open in Safari, tap [Share] → [Add to Home Screen] to create the standalone Onnuri LD Field App.'
               )}
             </div>
             <div className="lx-sub rounded-lg p-3.5">

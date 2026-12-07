@@ -1,16 +1,13 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   AlertTriangle,
   CalendarOff,
-  ExternalLink,
   Globe2,
   Pencil,
   Phone,
   Plus,
-  QrCode,
   Search,
   UserRound,
   X,
@@ -18,7 +15,6 @@ import {
 import {
   LucianDownloadButton,
   LucianPillTabs,
-  LucianQrShareCard,
   type LucianPillTabItem,
 } from '@/components/lucian';
 import { AttendanceTab } from '@/components/admin/employees/AttendanceTab';
@@ -36,7 +32,7 @@ import type { Employee } from '@/types/balesync';
 type HrTab = 'directory' | 'attendance' | 'leave' | 'payroll';
 
 /**
- * 7. 직원 · 외국인 비자 · 근태 · 연차 승인 · 급여 정산 (/admin/employees)
+ * 7. 직원 · 외국인 비자 · 근태 · 연차 관리 · 급여 정산 (/admin/employees)
  */
 export default function AdminEmployeesPage() {
   const {
@@ -68,7 +64,6 @@ export default function AdminEmployeesPage() {
   const [filterMode, setFilterMode] = useState<'ALL' | 'FOREIGN' | 'VISA_ALERT'>('ALL');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
-  const [staffQrOpen, setStaffQrOpen] = useState(false);
 
   const visaAlerts = useMemo(() => {
     return employees
@@ -97,8 +92,8 @@ export default function AdminEmployeesPage() {
       { id: 'attendance', label: '출퇴근 · 근태 (Attendance)' },
       {
         id: 'leave',
-        label: '연차 승인 (Leave)',
-        count: pendingLeaveCount,
+        label: '연차 관리 (Leave)',
+        count: pendingLeaveCount > 0 ? pendingLeaveCount : undefined,
         accentColor: pendingLeaveCount > 0 ? '#F59E0B' : '#10B981',
       },
       { id: 'payroll', label: '급여 정산 (Payroll)' },
@@ -129,18 +124,12 @@ export default function AdminEmployeesPage() {
         e.department,
         e.phone,
         e.visa_type,
-        e.login_id ?? '',
       ]
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
   }, [employees, filterMode, searchQuery, selectedDate]);
-
-  const staffPortalUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/staff`
-      : 'https://superb-manifestation-production-d9b831be.up.railway.app/staff';
 
   const handleExportEmployees = async () => {
     const { exportEmployeesVisaExcel } = await import(
@@ -220,7 +209,7 @@ export default function AdminEmployeesPage() {
                     연차 승인 대기 {pendingLeaveCount}건
                   </span>
                   <span className="ml-2" style={{ color: 'var(--ux-ink-2)' }}>
-                    직원 앱(/staff) 신청 건 확인 필요
+                    미처리 연차 건 확인 필요
                   </span>
                 </div>
               </div>
@@ -236,7 +225,7 @@ export default function AdminEmployeesPage() {
         </div>
       )}
 
-      {/* 상단 탭 + 직원 포털 QR 공유 + 신규 직원 등록 (데스크톱 1줄 정렬) */}
+      {/* 상단 탭 + 신규 직원 등록 (사무실 통합 관리 · 데스크톱 1줄 정렬) */}
       <div className="lx-card px-3.5 py-2.5 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
         <div className="min-w-0 overflow-x-auto no-scrollbar">
           <LucianPillTabs
@@ -248,16 +237,6 @@ export default function AdminEmployeesPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setStaffQrOpen(true)}
-            className="lx-btn-ghost h-8 px-3 inline-flex items-center gap-1.5 text-xs cursor-pointer whitespace-nowrap"
-            title="직원 전용 모바일 웹앱(/staff) QR코드"
-          >
-            <QrCode className="w-3.5 h-3.5" style={{ color: 'var(--ux-accent)' }} />
-            <span>직원 앱 QR</span>
-          </button>
-
           <button
             type="button"
             onClick={() => {
@@ -490,7 +469,6 @@ export default function AdminEmployeesPage() {
                                   style={{ color: 'var(--ux-ink-3)' }}
                                 >
                                   {emp.name_en}
-                                  {emp.login_id ? ` · @${emp.login_id}` : ''}
                                 </div>
                               </div>
                             </div>
@@ -724,62 +702,6 @@ export default function AdminEmployeesPage() {
         onSave={upsertEmployee}
         onDelete={deleteEmployee}
       />
-
-      {/* 직원 셀프 포털(/staff) QR 공유 모달 */}
-      {staffQrOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[3px]"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setStaffQrOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <LucianQrShareCard
-              url={staffPortalUrl}
-              header={
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div
-                      className="text-[11px] font-medium"
-                      style={{ color: 'var(--ux-ink-3)' }}
-                    >
-                      직원 셀프 모바일 웹앱 (Employee Portal)
-                    </div>
-                    <h3 className="text-base font-bold mt-0.5">
-                      직원 회원가입 · 연차 신청 QR
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStaffQrOpen(false)}
-                    className="lx-btn-ghost p-1 rounded-lg cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              }
-              footer={
-                <div className="space-y-2">
-                  <Link
-                    href="/staff"
-                    target="_blank"
-                    className="lx-btn-primary w-full h-9 inline-flex items-center justify-center gap-1.5 text-xs font-bold"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>PC에서 직원 포털 (/staff) 바로 열기</span>
-                  </Link>
-                  <p className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-                    직원들이 스마트폰으로 QR을 스캔해 아이디를 만들면 정보 등록·근무시간 조회·연차 신청이 바로 가능합니다.
-                  </p>
-                </div>
-              }
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

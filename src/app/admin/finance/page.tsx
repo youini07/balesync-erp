@@ -4,7 +4,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
-  Link2,
   Lock,
   TrendingDown,
   TrendingUp,
@@ -17,7 +16,6 @@ import {
   type LucianPillTabItem,
 } from '@/components/lucian';
 import { FinanceLedgerTab } from '@/components/admin/finance/FinanceLedgerTab';
-import { OtzzangSyncPanel } from '@/components/admin/finance/OtzzangSyncPanel';
 import { ShipmentCostTab } from '@/components/admin/finance/ShipmentCostTab';
 import { useBaleSync } from '@/lib/store/balesync-store';
 import {
@@ -26,12 +24,12 @@ import {
   shiftMonthKey,
 } from '@/lib/utils/finance-calc';
 
-type FinanceTab = 'overview' | 'otzzang' | 'shipments' | 'ledger';
+type FinanceTab = 'overview' | 'shipments' | 'ledger';
 
 /**
  * 2. 매출 · 손익 관리 (/admin/finance · 대표 OWNER 전용)
- * - 수출 매출 + 기타 매출 − (옷장정리 수거매입비 + 컨테이너 수출비용 + 직원 시급/월급 + 공장 고정비) = 월 순이익
- * - Lucian #158 손익 폭포 차트 + 옷장정리(api.ot-zzang.com) 실시간 읽기전용 연동 + 5시트 엑셀 출력
+ * - 수출 매출 + 기타 매출 − (원물·수거 매입비 + 컨테이너 수출비용 + 직원 시급/월급 + 공장 고정비) = 월 순이익
+ * - Lucian #158 손익 폭포 차트 + 온누리LD무역 단독 손익 집계 + 4시트 엑셀 출력
  */
 export default function AdminFinancePage() {
   const {
@@ -43,8 +41,6 @@ export default function AdminFinancePage() {
     deleteFinanceEntry,
     copyRecurringExpensesFromPrevMonth,
     updateShipmentFinanceCost,
-    saveOtzzangSnapshot,
-    deleteOtzzangSnapshot,
   } = useBaleSync();
 
   const isOwner = adminRole === 'OWNER';
@@ -65,7 +61,6 @@ export default function AdminFinancePage() {
         employees: state.employees ?? [],
         attendanceRecords: state.attendanceRecords ?? [],
         financeEntries: state.financeEntries ?? [],
-        otzzangSnapshots: state.otzzangSnapshots ?? [],
       }),
     [
       exchangeRateKrw,
@@ -77,7 +72,6 @@ export default function AdminFinancePage() {
       state.financeEntries,
       state.items,
       state.ledger,
-      state.otzzangSnapshots,
       state.shipments,
     ]
   );
@@ -100,7 +94,6 @@ export default function AdminFinancePage() {
         employees: state.employees ?? [],
         attendanceRecords: state.attendanceRecords ?? [],
         financeEntries: state.financeEntries ?? [],
-        otzzangSnapshots: state.otzzangSnapshots ?? [],
       });
       return {
         month: mk,
@@ -125,20 +118,12 @@ export default function AdminFinancePage() {
     state.financeEntries,
     state.items,
     state.ledger,
-    state.otzzangSnapshots,
     state.shipments,
   ]);
 
   const tabs = useMemo<LucianPillTabItem[]>(
     () => [
       { id: 'overview', label: '손익 요약 (Overview)' },
-      {
-        id: 'otzzang',
-        label: '옷장정리 수거매입 (Otzzang)',
-        count: summary.monthOtzzangSnapshots.length,
-        accentColor:
-          summary.monthOtzzangSnapshots.length > 0 ? '#10B981' : '#F59E0B',
-      },
       {
         id: 'shipments',
         label: '수출 매출·비용 (Export)',
@@ -150,11 +135,7 @@ export default function AdminFinancePage() {
         count: summary.monthEntries.length,
       },
     ],
-    [
-      summary.monthEntries.length,
-      summary.monthOtzzangSnapshots.length,
-      summary.shipmentRows.length,
-    ]
+    [summary.monthEntries.length, summary.shipmentRows.length]
   );
 
   if (!isOwner) {
@@ -168,7 +149,7 @@ export default function AdminFinancePage() {
           매출 · 손익 관리는 대표(Owner) 전용 메뉴입니다.
         </h2>
         <p className="text-xs leading-relaxed" style={{ color: 'var(--ux-ink-3)' }}>
-          수출 매출, 옷장정리 수거매입비, 직원 급여 및 순이익 정보 보호를 위해 대표 계정으로 로그인한 경우에만 열람·연동·엑셀 출력이 가능합니다.
+          수출 매출, 원물·수거 매입비, 직원 급여 및 순이익 정보 보호를 위해 대표 계정으로 로그인한 경우에만 열람·편집·엑셀 출력이 가능합니다.
         </p>
       </div>
     );
@@ -184,7 +165,6 @@ export default function AdminFinancePage() {
     });
   };
 
-  const ownerPin = state.organization.security_pin?.trim() || '1234';
   const isProfit = summary.netProfitKrw >= 0;
 
   return (
@@ -251,16 +231,6 @@ export default function AdminFinancePage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {summary.monthOtzzangSnapshots.length === 0 && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('otzzang')}
-              className="lx-btn-ghost h-9 px-3 inline-flex items-center gap-1.5 text-xs cursor-pointer"
-            >
-              <Link2 className="w-3.5 h-3.5" style={{ color: 'var(--ux-warn)' }} />
-              <span>옷장정리 매입 연동</span>
-            </button>
-          )}
           <LucianDownloadButton
             label="월간 손익계산서 (.xlsx)"
             doneLabel="저장 완료"
@@ -339,24 +309,16 @@ export default function AdminFinancePage() {
 
         <div className="lx-card p-4">
           <div className="text-[11px] font-medium" style={{ color: 'var(--ux-ink-3)' }}>
-            kg당 수출 · 매입 마진 (Spread)
+            kg당 평균 수출단가 (Export / kg)
           </div>
           <div className="text-xl font-extrabold font-mono mt-1">
-            {summary.spreadPerKgKrw !== 0
-              ? `${summary.spreadPerKgKrw > 0 ? '+' : ''}₩${summary.spreadPerKgKrw.toLocaleString('en-US')}/kg`
-              : summary.exportPricePerKgKrw > 0
-                ? `₩${summary.exportPricePerKgKrw.toLocaleString('en-US')}/kg`
-                : '—'}
-          </div>
-          <div className="text-[11px] mt-1.5" style={{ color: 'var(--ux-ink-3)' }}>
-            수출{' '}
             {summary.exportPricePerKgKrw > 0
-              ? `₩${summary.exportPricePerKgKrw.toLocaleString('en-US')}`
-              : '—'}{' '}
-            / 매입{' '}
-            {summary.purchasePricePerKgKrw > 0
-              ? `₩${summary.purchasePricePerKgKrw.toLocaleString('en-US')}`
-              : '미연동'}
+              ? `₩${summary.exportPricePerKgKrw.toLocaleString('en-US')}/kg`
+              : '—'}
+          </div>
+          <div className="text-[11px] mt-1.5 truncate" style={{ color: 'var(--ux-ink-3)' }}>
+            당월 생산 {summary.factoryProdWeightKg.toLocaleString('en-US')}kg · 쓰레기{' '}
+            {summary.factoryTrashWeightKg.toLocaleString('en-US')}kg
           </div>
         </div>
       </section>
@@ -421,26 +383,15 @@ export default function AdminFinancePage() {
                   <div className="py-2 flex items-center justify-between">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('otzzang')}
+                      onClick={() => setActiveTab('ledger')}
                       className="text-left hover:underline cursor-pointer"
                     >
-                      옷장정리 수거 매입비{' '}
-                      <span className="text-[10.5px]" style={{ color: 'var(--ux-ink-3)' }}>
-                        ({summary.otzzangWeightKg.toLocaleString('en-US')}kg)
-                      </span>
+                      원물 · 수거 매입비
                     </button>
                     <span className="font-mono font-semibold" style={{ color: 'var(--ux-danger)' }}>
-                      -₩{summary.otzzangPurchaseKrw.toLocaleString('en-US')}
+                      -₩{summary.totalPurchaseKrw.toLocaleString('en-US')}
                     </span>
                   </div>
-                  {summary.externalPurchaseKrw > 0 && (
-                    <div className="py-2 flex items-center justify-between">
-                      <span>외부 사입 · 도매 매입비</span>
-                      <span className="font-mono font-semibold" style={{ color: 'var(--ux-danger)' }}>
-                        -₩{summary.externalPurchaseKrw.toLocaleString('en-US')}
-                      </span>
-                    </div>
-                  )}
                   <div className="py-2 flex items-center justify-between">
                     <button
                       type="button"
@@ -595,21 +546,7 @@ export default function AdminFinancePage() {
         </div>
       )}
 
-      {/* 4-B. 탭 2: 옷장정리 실시간 연동 & 엑셀 가져오기 */}
-      {activeTab === 'otzzang' && (
-        <OtzzangSyncPanel
-          month={month}
-          ownerPin={ownerPin}
-          snapshots={summary.monthOtzzangSnapshots}
-          factoryProdWeightKg={summary.factoryProdWeightKg}
-          factoryProdBales={summary.factoryProdBales}
-          factoryTrashWeightKg={summary.factoryTrashWeightKg}
-          onSaveSnapshot={(snap) => saveOtzzangSnapshot(snap)}
-          onDeleteSnapshot={(id) => deleteOtzzangSnapshot(id)}
-        />
-      )}
-
-      {/* 4-C. 탭 3: 컨테이너별 수출 매출 · 부대비용 */}
+      {/* 4-B. 탭 2: 컨테이너별 수출 매출 · 부대비용 */}
       {activeTab === 'shipments' && (
         <ShipmentCostTab
           month={month}
@@ -621,7 +558,7 @@ export default function AdminFinancePage() {
         />
       )}
 
-      {/* 4-D. 탭 4: 급여 자동연동 · 고정비 · 수지전표 */}
+      {/* 4-C. 탭 3: 급여 자동연동 · 고정비 · 수지전표 */}
       {activeTab === 'ledger' && (
         <FinanceLedgerTab
           month={month}

@@ -33,7 +33,7 @@ const CHART_HEIGHT_PX = 148;
 
 /**
  * Lucian #158 증감을 잇는 손익 다리 — 온누리엘디 무역 월간 손익(P&L) 폭포 차트
- * - 수출·기타 매출(+)에서 옷장정리 수거매입비·수출비용·직원급여·운영비(-)가
+ * - 수출·기타 매출(+)에서 원물매입비·수출비용·직원급여·운영비(-)가
  *   순차적으로 차감되어 최종 월 순이익(=)에 이르는 흐름을 시각화합니다.
  * - 우측 상단 [비용 포함 / 비용 제외] 토글로 매출 총액과 순이익을 즉시 비교할 수 있습니다.
  */
@@ -63,7 +63,7 @@ export function LucianProfitWaterfall({
     }> = [
       { id: 'export_rev', label: '수출매출', kind: 'positive', delta: exportRevenueKrw },
       { id: 'other_rev', label: '기타매출', kind: 'positive', delta: otherRevenueKrw },
-      { id: 'purchase', label: '수거매입', kind: 'negative', delta: -purchaseCostKrw },
+      { id: 'purchase', label: '원물매입', kind: 'negative', delta: -purchaseCostKrw },
       { id: 'export_cost', label: '수출비용', kind: 'negative', delta: -exportCostKrw },
       { id: 'payroll', label: '직원급여', kind: 'negative', delta: -payrollCostKrw },
       { id: 'ops', label: '운영고정', kind: 'negative', delta: -opsCostKrw },
@@ -165,7 +165,7 @@ export function LucianProfitWaterfall({
             {monthLabel} 손익 흐름 브릿지 (P&amp;L Waterfall)
           </div>
           <small style={{ color: 'var(--ux-ink-3)' }}>
-            매출(+) → 수거매입·수출비·급여·운영비(−) → 최종 순이익 · 단위 ₩
+            매출(+) → 원물매입·수출비·급여·운영비(−) → 최종 순이익 · 단위 ₩
           </small>
         </div>
         <button

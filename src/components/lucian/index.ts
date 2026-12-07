@@ -241,7 +241,7 @@ export const LUCIAN_PORTED_ELEMENTS: readonly LucianPortedElementMeta[] = [
     component: 'LucianProfitWaterfall',
     usedIn: ['/admin/finance'],
     adaptationSummary:
-      '수출·기타 매출에서 옷장정리 수거매입비·수출비용·직원급여·운영비가 차감되어 월 순이익에 이르는 7단계 유동 폭포 차트 및 비용 포함/제외 토글 적용',
+      '수출·기타 매출에서 원물매입비·수출비용·직원급여·운영비가 차감되어 월 순이익에 이르는 7단계 유동 폭포 차트 및 비용 포함/제외 토글 적용',
     url: 'https://lucianlabs.dev/uxui-prompt/#158',
   },
 ] as const;
