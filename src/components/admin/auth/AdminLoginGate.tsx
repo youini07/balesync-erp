@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Download,
+  Globe2,
   KeyRound,
   LogIn,
   ShieldCheck,
@@ -59,6 +60,15 @@ export function AdminLoginGate() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <Link
+            href="/"
+            className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs"
+            title="온누리LD무역 공식 회사소개 홈페이지로 돌아가기"
+          >
+            <Globe2 className="w-3.5 h-3.5" style={{ color: 'var(--ux-ink-2)' }} />
+            <span className="hidden sm:inline">회사 홈페이지</span>
+            <span className="sm:hidden">홈</span>
+          </Link>
           <Link
             href="/field"
             className="lx-btn-ghost h-8 px-2.5 inline-flex items-center gap-1 text-xs"

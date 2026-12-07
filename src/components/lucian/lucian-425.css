@@ -1,0 +1,244 @@
+/* Lucian UX/UI Prompt #425 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#425 */
+.u425 {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* 온누리LD무역 공식 딥 차콜 + 샴페인 골드/슬레이트 그라디언트 + 포인터 추적 글로우 */
+.u425-cd {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+  padding: 48px 28px;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #1b1e28 0%, #262c3b 52%, #192b3a 100%);
+  box-shadow:
+    0 0 0 1px rgba(241, 215, 188, 0.16) inset,
+    0 24px 54px -26px rgba(10, 14, 24, 0.65);
+  overflow: hidden;
+  text-align: center;
+  color: #f8fafc;
+}
+
+.u425-cd i.b {
+  position: absolute;
+  z-index: -2;
+  border-radius: 50%;
+  filter: blur(44px);
+  animation: u425-drift 12s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.u425-cd i.b1 {
+  width: 280px;
+  height: 280px;
+  left: -60px;
+  top: -110px;
+  background: rgba(215, 188, 159, 0.34);
+}
+
+.u425-cd i.b2 {
+  width: 260px;
+  height: 260px;
+  right: -60px;
+  bottom: -110px;
+  background: rgba(56, 189, 248, 0.24);
+  animation-duration: 15s;
+  animation-delay: -6s;
+}
+
+@keyframes u425-drift {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(30px, 18px) scale(1.1);
+  }
+  100% {
+    transform: translate(-14px, 26px) scale(0.94);
+  }
+}
+
+.u425-gl {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 40%),
+    rgba(241, 215, 188, 0.22),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+
+.u425-cd:hover .u425-gl {
+  opacity: 1;
+}
+
+.u425-cd::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 45%);
+  pointer-events: none;
+}
+
+.u425-eyebrow {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #f1d7bc;
+}
+
+.u425-cd h2 {
+  margin: 0;
+  max-width: 680px;
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.28;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+}
+
+.u425-desc {
+  margin: 0;
+  max-width: 560px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: rgba(226, 232, 240, 0.84);
+}
+
+.u425-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* 버튼: 빛줄기가 스쳐 지나가고, 누르면 말랑하게 눌렸다 튑니다 */
+.u425-go {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #f3dec5, #d7bc9f);
+  color: #1a1c24;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow:
+    0 10px 24px -8px rgba(0, 0, 0, 0.55),
+    inset 0 -2px 0 rgba(74, 56, 40, 0.18);
+  overflow: hidden;
+  transition:
+    transform 0.5s cubic-bezier(0.3, 1.8, 0.5, 1),
+    box-shadow 0.3s;
+}
+
+.u425-go::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 50%;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    rgba(255, 255, 255, 0.55),
+    transparent
+  );
+  transform: skewX(-20deg);
+  animation: u425-shine 3.4s ease-in-out infinite;
+}
+
+@keyframes u425-shine {
+  0%,
+  62% {
+    left: -60%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+
+.u425-go:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.65);
+}
+
+.u425-go:active {
+  transform: scale(0.92);
+  transition-duration: 0.12s;
+}
+
+.u425-go svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.u425-go:hover svg {
+  transform: translateX(3px);
+}
+
+.u425-go:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.u425-sec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.u425-sec:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(241, 215, 188, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u425-cd i.b,
+  .u425-go::before {
+    animation: none !important;
+  }
+  .u425-go::before {
+    display: none;
+  }
+}

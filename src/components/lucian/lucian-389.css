@@ -1,0 +1,217 @@
+/* Lucian UX/UI Prompt #389 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#389 */
+.u389 {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  height: 420px;
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 22px;
+  background: var(--ux-surface);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 24px 48px -32px var(--ux-shadow-strong);
+  overflow: hidden;
+}
+
+.u389-p {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg, #1f2430);
+  color: #fff;
+  text-align: left;
+  transition: flex-grow 0.6s cubic-bezier(0.3, 1, 0.3, 1);
+}
+
+.u389-p.on {
+  flex-grow: 4.6;
+}
+
+.u389-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.04);
+  filter: brightness(0.76) saturate(0.95);
+  transition:
+    transform 0.7s cubic-bezier(0.3, 1, 0.3, 1),
+    filter 0.5s var(--ux-ease);
+}
+
+.u389-p.on .u389-img {
+  transform: scale(1);
+  filter: brightness(0.88) saturate(1.04);
+}
+
+.u389-p::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(12, 16, 24, 0.12) 0%,
+    rgba(12, 16, 24, 0.28) 46%,
+    rgba(12, 16, 24, 0.84) 100%
+  );
+  pointer-events: none;
+}
+
+.u389-step {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(15, 20, 30, 0.62);
+  border: 1px solid rgba(241, 215, 188, 0.32);
+  color: #f1d7bc;
+  backdrop-filter: blur(6px);
+}
+
+.u389-lb {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 2;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  transform-origin: 0 0;
+  transform: rotate(-90deg) translate(0, -50%);
+  transition:
+    transform 0.5s var(--ux-spring),
+    left 0.5s var(--ux-spring),
+    bottom 0.5s,
+    font-size 0.4s;
+}
+
+.u389-p.on .u389-lb {
+  left: 22px;
+  bottom: 92px;
+  transform: none;
+  font-size: 22px;
+}
+
+.u389-ds {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 20px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    transform 0.4s var(--ux-spring);
+}
+
+.u389-p.on .u389-ds {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition-delay: 0.25s;
+}
+
+.u389-ds span {
+  max-width: 520px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: rgba(248, 250, 252, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.u389-ds i {
+  flex: none;
+  font-style: normal;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(241, 215, 188, 0.96);
+  color: #1c1e26;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.u389-p:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+/* 375px 등 좁은 모바일에서는 세로 확장 패널로 전환해 글자 겹침/가로 스크롤 방지 */
+@media (max-width: 720px) {
+  .u389 {
+    flex-direction: column;
+    height: 520px;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 18px;
+  }
+  .u389-p.on {
+    flex-grow: 3.4;
+  }
+  .u389-lb {
+    left: 58px;
+    bottom: 50%;
+    transform: translateY(50%);
+    font-size: 14px;
+  }
+  .u389-step {
+    top: 50%;
+    left: 12px;
+    transform: translateY(-50%);
+    transition: top 0.35s var(--ux-ease), transform 0.35s var(--ux-ease);
+  }
+  .u389-p.on .u389-step {
+    top: 12px;
+    transform: none;
+  }
+  .u389-p.on .u389-lb {
+    left: 16px;
+    bottom: 84px;
+    transform: none;
+    font-size: 18px;
+  }
+  .u389-ds {
+    left: 16px;
+    right: 16px;
+    bottom: 14px;
+  }
+  .u389-ds span {
+    font-size: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u389-p,
+  .u389-img,
+  .u389-lb,
+  .u389-ds {
+    transition: none !important;
+  }
+}

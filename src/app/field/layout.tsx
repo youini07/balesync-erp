@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import React from 'react';
+import { BaleSyncProvider } from '@/lib/store/balesync-store';
 
 /**
  * 현장 베일 카운터 독립 PWA 웹앱 레이아웃 (/field/*)
@@ -36,5 +37,6 @@ export default function FieldLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  // 공개 홈페이지(/)와 스토어를 격리하기 위해 /field/* 하위에서만 실시간 ERP 프로바이더를 마운트합니다.
+  return <BaleSyncProvider>{children}</BaleSyncProvider>;
 }

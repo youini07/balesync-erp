@@ -12,7 +12,9 @@ import {
   ClipboardList,
   Download,
   Factory,
+  Globe2,
   LogOut,
+  Mail,
   Menu,
   RefreshCw,
   Settings,
@@ -29,7 +31,7 @@ import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import { LucianThemeToggle } from '@/components/lucian';
 import { AdminLoginGate } from '@/components/admin/auth/AdminLoginGate';
 import { AdminSettingsModal } from '@/components/admin/settings/AdminSettingsModal';
-import { useBaleSync } from '@/lib/store/balesync-store';
+import { BaleSyncProvider, useBaleSync } from '@/lib/store/balesync-store';
 import { getExpiryStatus } from '@/lib/utils/hr-calc';
 import type { CurrencyCode } from '@/types/balesync';
 import '@/components/lucian/lucian-417.css';
@@ -60,6 +62,7 @@ const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
   '/admin/calendar': { ko: '일정 캘린더', en: 'Schedule Calendar' },
   '/admin/finance': { ko: '매출 · 손익 관리', en: 'Revenue & P&L' },
   '/admin/employees': { ko: '직원 · 비자 · 급여', en: 'Employees & Payroll' },
+  '/admin/inquiries': { ko: '홈페이지 문의함', en: 'Website Inquiries' },
   '/admin/production': { ko: '일일 생산 관제', en: 'Daily Production' },
   '/admin/inventory': { ko: '현재고 및 자산 현황', en: 'Current Inventory' },
   '/admin/shipments': { ko: '컨테이너 출고/선적', en: 'Container & Shipment' },
@@ -69,6 +72,19 @@ const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
 };
 
 export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  // 공개 홈페이지(/) 방문자가 내부 /api/state를 호출하지 않도록 /admin/* 하위에서만 마운트합니다.
+  return (
+    <BaleSyncProvider>
+      <AdminLayoutInner>{children}</AdminLayoutInner>
+    </BaleSyncProvider>
+  );
+}
+
+function AdminLayoutInner({
   children,
 }: {
   children: React.ReactNode;
@@ -95,6 +111,7 @@ export default function AdminLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [newInquiryCount, setNewInquiryCount] = useState(0);
 
   const navWrapRef = useRef<HTMLDivElement>(null);
   const activeIndicatorRef = useRef<HTMLDivElement>(null);
@@ -104,6 +121,55 @@ export default function AdminLayout({
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  // 홈페이지 공개 문의함의 신규(NEW) 미확인 건수 동기화
+  useEffect(() => {
+    if (!adminRole) {
+      setNewInquiryCount(0);
+      return;
+    }
+    const pin =
+      adminRole === 'OWNER'
+        ? state.organization.security_pin?.trim() || '1234'
+        : state.organization.staff_pin?.trim() || '0000';
+
+    let active = true;
+    const fetchCount = async () => {
+      try {
+        const res = await fetch('/api/inquiries?countOnly=1', {
+          cache: 'no-store',
+          headers: { 'x-admin-pin': pin },
+        });
+        if (!res.ok || !active) return;
+        const data = (await res.json()) as { ok?: boolean; newCount?: number };
+        if (data.ok && typeof data.newCount === 'number' && active) {
+          setNewInquiryCount(data.newCount);
+        }
+      } catch {
+        // 오프라인 폴백 무시
+      }
+    };
+    void fetchCount();
+
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ newCount?: number }>).detail;
+      if (typeof detail?.newCount === 'number') {
+        setNewInquiryCount(detail.newCount);
+      } else {
+        void fetchCount();
+      }
+    };
+    window.addEventListener('balesync-inquiries-changed', onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('balesync-inquiries-changed', onChanged);
+    };
+  }, [
+    adminRole,
+    pathname,
+    state.organization.security_pin,
+    state.organization.staff_pin,
+  ]);
 
   const dailyClosing = useMemo(
     () => getDailyClosing(selectedDate),
@@ -189,6 +255,14 @@ export default function AdminLayout({
                 : `${navStats.activeEmployeeCount}`,
             alert: navStats.hrAlertCount > 0,
           },
+          {
+            href: '/admin/inquiries',
+            ko: '홈페이지 문의함',
+            en: 'Website Inquiries',
+            icon: Mail,
+            countText: newInquiryCount > 0 ? `!${newInquiryCount}` : undefined,
+            alert: newInquiryCount > 0,
+          },
         ],
       },
       {
@@ -252,7 +326,7 @@ export default function AdminLayout({
         ],
       },
     ],
-    [navStats]
+    [navStats, newInquiryCount]
   );
 
   const activeHref = useMemo(() => {
@@ -538,13 +612,26 @@ export default function AdminLayout({
           ))}
         </nav>
 
-        {/* 현장 태블릿 앱 설치 바로가기 */}
+        {/* 회사 홈페이지 & 현장 태블릿 앱 설치 바로가기 */}
         {!railCollapsed && (
-          <div className="px-2.5 pb-2.5">
+          <div className="px-2.5 pb-2.5 grid grid-cols-2 gap-1.5">
+            <Link
+              href="/"
+              className="flex items-center justify-center gap-1 h-8 px-2 rounded-lg text-[11px] font-semibold transition-colors hover:opacity-85"
+              style={{
+                background: 'var(--ux-surface-2)',
+                color: 'var(--ux-ink-2)',
+                border: '1px solid var(--ux-line)',
+              }}
+              title="온누리LD무역 공식 회사소개 홈페이지 (/)"
+            >
+              <Globe2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ux-mint)' }} />
+              <span className="truncate">홈페이지</span>
+            </Link>
             <Link
               href="/download"
               prefetch
-              className="flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg text-[11px] font-semibold transition-colors hover:opacity-85"
+              className="flex items-center justify-center gap-1 h-8 px-2 rounded-lg text-[11px] font-semibold transition-colors hover:opacity-85"
               style={{
                 background: 'var(--ux-surface-2)',
                 color: 'var(--ux-ink-2)',
@@ -553,7 +640,7 @@ export default function AdminLayout({
               title="현장 태블릿 앱 설치 (.apk / 웹앱)"
             >
               <Download className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ux-accent)' }} />
-              <span className="truncate">현장 태블릿 앱 (.apk)</span>
+              <span className="truncate">태블릿 APK</span>
             </Link>
           </div>
         )}

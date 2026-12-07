@@ -1,0 +1,190 @@
+/* 온누리LD무역 (Onnuri LD Trading) 공식 회사소개 홈페이지 전용 보조 스타일 */
+html {
+  scroll-behavior: smooth;
+}
+
+.onnuri-home {
+  --gold: #b8966e;
+  --gold-bright: #e6cca8;
+  --gold-soft: rgba(184, 150, 110, 0.14);
+  --gold-line: rgba(215, 188, 159, 0.34);
+  overflow-x: clip;
+  word-break: keep-all;
+}
+
+:root[data-theme='dark'] .onnuri-home,
+.dark .onnuri-home {
+  --gold: #d7bc9f;
+  --gold-bright: #f1d7bc;
+  --gold-soft: rgba(215, 188, 159, 0.12);
+  --gold-line: rgba(241, 215, 188, 0.24);
+}
+
+/* 풀블리드 히어로: 라이트·다크 어느 모드에서도 골드 LD 아이덴티티와 흰색 헤드라인이 선명하게 대비 */
+.onnuri-hero {
+  position: relative;
+  isolation: isolate;
+  background: #141720;
+  color: #f8fafc;
+  overflow: hidden;
+}
+
+.onnuri-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  filter: brightness(0.58) contrast(1.04);
+  transform: scale(1.02);
+}
+
+.onnuri-hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      95deg,
+      rgba(12, 15, 22, 0.92) 0%,
+      rgba(15, 19, 29, 0.74) 48%,
+      rgba(15, 19, 29, 0.34) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(12, 15, 22, 0.45) 0%,
+      rgba(12, 15, 22, 0.08) 45%,
+      rgba(12, 15, 22, 0.88) 100%
+    );
+}
+
+.onnuri-gold-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(241, 215, 188, 0.35);
+  background: rgba(26, 29, 40, 0.65);
+  color: #f1d7bc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  backdrop-filter: blur(8px);
+}
+
+.onnuri-hero-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f1d7bc 0%, #cfb499 100%);
+  color: #181a22;
+  font-size: 14px;
+  font-weight: 800;
+  border: 0;
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+  transition:
+    transform 0.25s var(--ux-spring),
+    filter 0.18s var(--ux-ease);
+}
+
+.onnuri-hero-btn-primary:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.onnuri-hero-btn-primary:active {
+  transform: scale(0.97);
+}
+
+.onnuri-hero-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  transition:
+    background-color 0.18s var(--ux-ease),
+    border-color 0.18s var(--ux-ease);
+}
+
+.onnuri-hero-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(241, 215, 188, 0.5);
+}
+
+.onnuri-section-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.onnuri-section-eyebrow::before {
+  content: '';
+  width: 20px;
+  height: 1.5px;
+  background: var(--gold);
+  border-radius: 99px;
+}
+
+.onnuri-anchor {
+  scroll-margin-top: 76px;
+}
+
+.onnuri-photo-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--ux-line);
+  background: linear-gradient(135deg, #1d2230, #2b3446);
+}
+
+.onnuri-photo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 선택 품목 부유 견적 바 */
+.onnuri-quote-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: calc(100vw - 24px);
+  border-radius: 999px;
+  background: #171b26;
+  color: #f8fafc;
+  border: 1px solid rgba(241, 215, 188, 0.35);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.55);
+  padding: 8px 10px 8px 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

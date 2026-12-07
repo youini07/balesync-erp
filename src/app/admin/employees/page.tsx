@@ -32,7 +32,7 @@ import type { Employee } from '@/types/balesync';
 type HrTab = 'directory' | 'attendance' | 'leave' | 'payroll';
 
 /**
- * 7. 직원 · 외국인 비자 · 근태 · 연차 관리 · 급여 정산 (/admin/employees)
+ * 7. 직원 · 외국인 비자 · 근태 · 연차 승인 · 급여 정산 (/admin/employees)
  */
 export default function AdminEmployeesPage() {
   const {

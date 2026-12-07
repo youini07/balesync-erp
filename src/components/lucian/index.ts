@@ -87,6 +87,35 @@ export {
   type LucianProfitWaterfallProps,
 } from './LucianProfitWaterfall';
 
+export {
+  LucianExportMarquee,
+  type LucianExportMarqueeProps,
+  type ExportPortTickerItem,
+} from './LucianExportMarquee';
+
+export {
+  LucianPhotoAccordion,
+  type LucianPhotoAccordionProps,
+  type PhotoAccordionPanel,
+} from './LucianPhotoAccordion';
+
+export {
+  LucianFaqAccordion,
+  type LucianFaqAccordionProps,
+  type FaqAccordionItem,
+} from './LucianFaqAccordion';
+
+export {
+  LucianInquiryForm,
+  type LucianInquiryFormProps,
+  type HomeInquiryType,
+} from './LucianInquiryForm';
+
+export {
+  LucianCtaCard,
+  type LucianCtaCardProps,
+} from './LucianCtaCard';
+
 export interface LucianPortedElementMeta {
   id: string;
   titleKo: string;
@@ -243,5 +272,50 @@ export const LUCIAN_PORTED_ELEMENTS: readonly LucianPortedElementMeta[] = [
     adaptationSummary:
       '수출·기타 매출에서 원물매입비·수출비용·직원급여·운영비가 차감되어 월 순이익에 이르는 7단계 유동 폭포 차트 및 비용 포함/제외 토글 적용',
     url: 'https://lucianlabs.dev/uxui-prompt/#158',
+  },
+  {
+    id: '421',
+    titleKo: '고객사 로고 띠',
+    component: 'LucianExportMarquee',
+    usedIn: ['/'],
+    adaptationSummary:
+      '글로벌 수출 항구·국가 티커로 적응, rAF 부드러운 감속 정지 및 호버 포커스 모션 보존',
+    url: 'https://lucianlabs.dev/uxui-prompt/#421',
+  },
+  {
+    id: '389',
+    titleKo: '옆으로 펼쳐지는 사진 패널',
+    component: 'LucianPhotoAccordion',
+    usedIn: ['/'],
+    adaptationSummary:
+      '헌옷 수출 5단계 현장·선적 사진 패널로 적응, 세로→가로 회전 스프링 타이틀 및 모바일 세로 아코디언 대응',
+    url: 'https://lucianlabs.dev/uxui-prompt/#389',
+  },
+  {
+    id: '424',
+    titleKo: 'FAQ 아코디언',
+    component: 'LucianFaqAccordion',
+    usedIn: ['/'],
+    adaptationSummary:
+      '바이어·국내 거래처 자주 묻는 질문 6종에 단일 열림 + → − 스프링 회전 및 방향키 내비게이션 보존',
+    url: 'https://lucianlabs.dev/uxui-prompt/#424',
+  },
+  {
+    id: '295',
+    titleKo: '문의 종류에 따라 바뀌는 문의 폼',
+    component: 'LucianInquiryForm',
+    usedIn: ['/'],
+    adaptationSummary:
+      '해외 수출 견적·국내 원물 매입·공장 방문 3종 전환 폼, 카탈로그 선택 코드 첨부 및 POST /api/inquiries 연동',
+    url: 'https://lucianlabs.dev/uxui-prompt/#295',
+  },
+  {
+    id: '425',
+    titleKo: 'CTA 카드',
+    component: 'LucianCtaCard',
+    usedIn: ['/'],
+    adaptationSummary:
+      '딥 차콜 × 샴페인 골드 브랜드 팔레트, 포인터 추적 글로우 및 빛줄기 셔머 버튼 모션 보존',
+    url: 'https://lucianlabs.dev/uxui-prompt/#425',
   },
 ] as const;

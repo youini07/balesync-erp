@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import '@/styles/lucian-tokens.css';
 import './globals.css';
-import { BaleSyncProvider } from '@/lib/store/balesync-store';
 
 export const metadata: Metadata = {
-  title: '온누리엘디 무역 (Onnuri LD Trading) · 전용 통합 ERP',
+  title: '온누리LD무역 (Onnuri LD Trading) · 헌옷 수출 · 통합 ERP',
   description:
-    '온누리엘디 무역(Onnuri LD Trading) 사내 전용 일정·손익·생산·재고·컨테이너 선적·직원 비자·급여 통합 관제 시스템',
+    '온누리엘디 무역(Onnuri LD Trading Co., Ltd.) 공식 회사소개 홈페이지 및 사내 전용 통합 ERP 시스템',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -46,7 +45,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen antialiased selection:bg-blue-500/20">
-        <BaleSyncProvider>{children}</BaleSyncProvider>
+        {children}
       </body>
     </html>
   );
