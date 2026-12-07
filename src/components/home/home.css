@@ -12,6 +12,18 @@ html {
   word-break: keep-all;
 }
 
+/* 태국어(띄어쓰기 없음)·스페인어(긴 단어) 모바일 375px 줄바꿈 및 전용 폰트 최적화 */
+.onnuri-home[data-lang='th'] {
+  word-break: normal;
+  overflow-wrap: break-word;
+  font-family: 'Noto Sans Thai', 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+}
+
+.onnuri-home[data-lang='es'] {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 :root[data-theme='dark'] .onnuri-home,
 .dark .onnuri-home {
   --gold: #d7bc9f;

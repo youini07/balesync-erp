@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   getBackupOverview,
   runFullBackup,
+  runRealtimeSyncIfDirty,
   verifyCronSecret,
   verifyOwnerAccess,
 } from '@/lib/server/backup-service';
@@ -23,12 +24,16 @@ export async function POST(req: NextRequest) {
   }
 
   let includeExternal = true;
+  let mode: 'full' | 'realtime' = 'full';
   try {
     const text = await req.text();
     if (text.trim()) {
-      const body = JSON.parse(text) as { includeExternal?: boolean };
+      const body = JSON.parse(text) as { includeExternal?: boolean; mode?: string };
       if (typeof body.includeExternal === 'boolean') {
         includeExternal = body.includeExternal;
+      }
+      if (body.mode === 'realtime') {
+        mode = 'realtime';
       }
     }
   } catch {
@@ -36,6 +41,23 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (mode === 'realtime') {
+      const syncRes = await runRealtimeSyncIfDirty({
+        triggeredBy: isCron ? 'EXTERNAL_CRON_5M' : 'MANUAL_SYNC_5M',
+      });
+      return NextResponse.json(
+        {
+          ok: syncRes.ok,
+          mode: 'realtime',
+          skipped: syncRes.skipped,
+          slotKey: syncRes.slotKey,
+          run: syncRes.run,
+          overview: getBackupOverview(),
+        },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     const result = await runFullBackup({
       triggerType: isCron ? 'CRON_API' : 'MANUAL',
       triggeredBy: isCron ? 'EXTERNAL_CRON' : '사장님 (OWNER)',

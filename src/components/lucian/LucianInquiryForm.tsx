@@ -2,12 +2,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { HOME_TRANSLATIONS } from '@/data/home-translations';
+import type { HomeLang } from '@/lib/utils/home-i18n';
 import './lucian-295.css';
 
 export type HomeInquiryType = 'EXPORT' | 'SUPPLY' | 'VISIT';
 
 export interface LucianInquiryFormProps {
-  lang: 'ko' | 'en';
+  lang: HomeLang;
   selectedCodes: string[];
   onRemoveCode: (code: string) => void;
   onClearCodes: () => void;
@@ -19,7 +21,7 @@ const MAX_MESSAGE_LEN = 1200;
 const RING_CIRCUMFERENCE = 56.5;
 
 /**
- * Lucian #295 문의 종류에 따라 바뀌는 문의 폼
+ * Lucian #295 문의 종류에 따라 바뀌는 문의 폼 (KO · EN · ES · TH 4개국어 지원)
  * - 해외 수출 견적(EXPORT) · 국내 원물 매입(SUPPLY) · 공장 방문/일반(VISIT) 3종 전환
  * - 슬라이딩 알약, 동적 아코디언 필드, 글자 수 원형 게이지, 접수 번호 완료 카드 모션 보존
  * - 제출 시 POST /api/inquiries 로 저장되어 ERP(/admin/inquiries)에서 즉시 열람 가능합니다.
@@ -31,7 +33,7 @@ export function LucianInquiryForm({
   onClearCodes,
   preferredType,
 }: LucianInquiryFormProps) {
-  const isEn = lang === 'en';
+  const t = HOME_TRANSLATIONS[lang].inquiryForm;
   const [typeIdx, setTypeIdx] = useState<0 | 1 | 2>(0);
   const [company, setCompany] = useState('');
   const [name, setName] = useState('');
@@ -55,24 +57,6 @@ export function LucianInquiryForm({
   const typeKey: HomeInquiryType =
     typeIdx === 0 ? 'EXPORT' : typeIdx === 1 ? 'SUPPLY' : 'VISIT';
 
-  const tabLabels: [string, string, string] = isEn
-    ? ['Export Quote', 'Korea Supply', 'Factory Visit']
-    : ['해외 수출 견적', '국내 원물 매입', '공장 방문 · 일반'];
-
-  const containerChoices = [
-    { key: '20ft' as const, ko: '20ft GP', en: '20ft GP', tag: '20ft GP' },
-    { key: '40ft_hq' as const, ko: '40ft HQ (주력)', en: '40ft HQ', tag: '40ft HQ' },
-    { key: 'multi' as const, ko: '복수 컨테이너', en: 'Multi-Container', tag: 'Multi-Container' },
-    { key: 'tbd' as const, ko: '협의 필요', en: 'Sample / TBD', tag: 'Sample / TBD' },
-  ];
-
-  const supplyChoices = [
-    { key: 'lt1' as const, ko: '1톤 미만', en: 'Under 1 MT', tag: '1톤 미만 (Under 1MT)' },
-    { key: '1to5' as const, ko: '1–5톤', en: '1–5 MT', tag: '1–5톤 (1–5MT)' },
-    { key: 'gt5' as const, ko: '5톤 이상', en: '5 MT+', tag: '5톤 이상 (5MT+)' },
-    { key: 'regular' as const, ko: '정기 납품', en: 'Regular Supply', tag: '정기 납품 (Regular)' },
-  ];
-
   const ratio = Math.min(1, message.length / MAX_MESSAGE_LEN);
   const dashOffset = (RING_CIRCUMFERENCE * (1 - ratio)).toFixed(1);
   const canSubmit =
@@ -86,10 +70,10 @@ export function LucianInquiryForm({
 
     const optionTag =
       typeKey === 'EXPORT'
-        ? (containerChoices.find((c) => c.key === containerKey)?.tag ?? '40ft HQ')
+        ? (t.containers.find((c) => c.key === containerKey)?.tag ?? '40ft HQ')
         : typeKey === 'SUPPLY'
-          ? (supplyChoices.find((c) => c.key === supplyKey)?.tag ?? '5톤 이상 (5MT+)')
-          : visitDate || (isEn ? 'Flexible date' : '일정 협의');
+          ? (t.supplyVols.find((c) => c.key === supplyKey)?.tag ?? '5톤 이상 (5MT+)')
+          : visitDate || t.visitFlexible;
 
     try {
       const res = await fetch('/api/inquiries', {
@@ -116,23 +100,14 @@ export function LucianInquiryForm({
       };
 
       if (!res.ok || !data.ok) {
-        setError(
-          data.error ||
-            (isEn
-              ? 'Failed to submit inquiry. Please try again.'
-              : '문의 접수 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')
-        );
+        setError(data.error || t.errGeneric);
         return;
       }
 
       setSentRefNo(data.refNo || 'INQ-OK');
       onClearCodes();
     } catch {
-      setError(
-        isEn
-          ? 'Network error. Please check your connection and try again.'
-          : '네트워크 오류가 발생했습니다. 연결 상태를 확인해 주세요.'
-      );
+      setError(t.errNetwork);
     } finally {
       setSubmitting(false);
     }
@@ -147,16 +122,8 @@ export function LucianInquiryForm({
   return (
     <div className={`ux u295 ${sentRefNo ? 'is-sent' : ''}`}>
       <form className="u295-fm" onSubmit={(e) => void handleSubmit(e)}>
-        <h3>
-          {isEn
-            ? 'Send an Inquiry'
-            : '온라인 견적 · 제휴 문의'}
-        </h3>
-        <p className="u295-sub">
-          {isEn
-            ? 'Submitted directly to our office ERP. Typical response within 1 business day.'
-            : '접수 즉시 본사 사무실 ERP 문의함에 등록됩니다. 영업일 기준 24시간 내 회신드립니다.'}
-        </p>
+        <h3>{t.title}</h3>
+        <p className="u295-sub">{t.sub}</p>
 
         {/* 스팸 봇 차단용 숨김 허니팟 */}
         <input
@@ -174,16 +141,16 @@ export function LucianInquiryForm({
         <div
           className="u295-sg"
           role="radiogroup"
-          aria-label={isEn ? 'Inquiry type' : '문의 종류'}
+          aria-label={t.typeAria}
         >
           <span
             className="u295-pl"
             style={{ transform: `translateX(${typeIdx * 100}%)` }}
             aria-hidden="true"
           />
-          {tabLabels.map((lbl, i) => (
+          {t.tabs.map((lbl, i) => (
             <button
-              key={lbl}
+              key={i}
               type="button"
               role="radio"
               aria-checked={typeIdx === i}
@@ -200,31 +167,29 @@ export function LucianInquiryForm({
           <div>
             <div className="u295-grid2">
               <label>
-                {isEn ? 'Company Name' : '회사 / 바이어명'}
+                {t.exportCompanyLabel}
                 <input
                   className="u295-ip"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  placeholder={isEn ? 'e.g. Global Apparel Ltd.' : '예: PT. Nusantara Trading'}
+                  placeholder={t.exportCompanyPh}
                   tabIndex={typeIdx === 0 ? 0 : -1}
                 />
               </label>
               <label>
-                {isEn ? 'Destination Country / Port' : '수출 국가 / 도착항'}
+                {t.exportRegionLabel}
                 <input
                   className="u295-ip"
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  placeholder={isEn ? 'e.g. Jakarta, Indonesia' : '예: 인도네시아 자카르타'}
+                  placeholder={t.exportRegionPh}
                   tabIndex={typeIdx === 0 ? 0 : -1}
                 />
               </label>
             </div>
-            <span className="u295-lb">
-              {isEn ? 'Preferred Container Size' : '희망 컨테이너 규격'}
-            </span>
+            <span className="u295-lb">{t.containerLabel}</span>
             <div className="u295-ch">
-              {containerChoices.map((ch) => (
+              {t.containers.map((ch) => (
                 <button
                   key={ch.key}
                   type="button"
@@ -232,7 +197,7 @@ export function LucianInquiryForm({
                   onClick={() => setContainerKey(ch.key)}
                   tabIndex={typeIdx === 0 ? 0 : -1}
                 >
-                  {isEn ? ch.en : ch.ko}
+                  {ch.label}
                 </button>
               ))}
             </div>
@@ -244,31 +209,29 @@ export function LucianInquiryForm({
           <div>
             <div className="u295-grid2">
               <label>
-                {isEn ? 'Supplier / Organization' : '업체명 / 수거팀명'}
+                {t.supplyCompanyLabel}
                 <input
                   className="u295-ip"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  placeholder={isEn ? 'e.g. Textile Collectors' : '예: OO자원 / 의류도매'}
+                  placeholder={t.supplyCompanyPh}
                   tabIndex={typeIdx === 1 ? 0 : -1}
                 />
               </label>
               <label>
-                {isEn ? 'Pickup Region' : '소재 지역'}
+                {t.supplyRegionLabel}
                 <input
                   className="u295-ip"
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  placeholder={isEn ? 'e.g. Gyeonggi-do' : '예: 경기 시흥 · 인천 · 서울'}
+                  placeholder={t.supplyRegionPh}
                   tabIndex={typeIdx === 1 ? 0 : -1}
                 />
               </label>
             </div>
-            <span className="u295-lb">
-              {isEn ? 'Estimated Volume' : '예상 물량 (1회 / 월간)'}
-            </span>
+            <span className="u295-lb">{t.supplyVolLabel}</span>
             <div className="u295-ch">
-              {supplyChoices.map((ch) => (
+              {t.supplyVols.map((ch) => (
                 <button
                   key={ch.key}
                   type="button"
@@ -276,7 +239,7 @@ export function LucianInquiryForm({
                   onClick={() => setSupplyKey(ch.key)}
                   tabIndex={typeIdx === 1 ? 0 : -1}
                 >
-                  {isEn ? ch.en : ch.ko}
+                  {ch.label}
                 </button>
               ))}
             </div>
@@ -288,17 +251,17 @@ export function LucianInquiryForm({
           <div>
             <div className="u295-grid2">
               <label>
-                {isEn ? 'Organization' : '소속 / 회사명'}
+                {t.visitOrgLabel}
                 <input
                   className="u295-ip"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  placeholder={isEn ? 'Optional' : '선택 입력'}
+                  placeholder={t.visitOrgPh}
                   tabIndex={typeIdx === 2 ? 0 : -1}
                 />
               </label>
               <label>
-                {isEn ? 'Preferred Visit Date' : '희망 방문 예정일'}
+                {t.visitDateLabel}
                 <input
                   type="date"
                   className="u295-ip"
@@ -314,45 +277,41 @@ export function LucianInquiryForm({
         {/* 공통 필수: 담당자명 & 연락처 */}
         <div className="u295-grid2">
           <label>
-            {isEn ? 'Contact Name' : '담당자 성함'}
+            {t.nameLabel}
             <input
               className="u295-ip"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={isEn ? 'Your name' : '예: 홍길동'}
+              placeholder={t.namePh}
             />
           </label>
           <label>
-            {isEn ? 'Email / Phone / WhatsApp *' : '이메일 · 전화 · WhatsApp *'}
+            {t.contactLabel}
             <input
               className="u295-ip"
               required
               value={contact}
               onChange={(e) => setContact(e.target.value)}
-              placeholder={isEn ? 'buyer@company.com or +82...' : '010-0000-0000 또는 이메일'}
+              placeholder={t.contactPh}
             />
           </label>
         </div>
 
         {/* 카탈로그에서 담은 품목 코드 배지 */}
         {selectedCodes.length > 0 && (
-          <div className="u295-codes" aria-label={isEn ? 'Selected bale codes' : '선택한 품목 코드'}>
+          <div className="u295-codes" aria-label={t.selectedAria}>
             <span
               className="w-full flex items-center justify-between text-[11px] font-bold"
               style={{ color: 'var(--ux-accent)' }}
             >
-              <span>
-                {isEn
-                  ? `Selected Catalog Items (${selectedCodes.length})`
-                  : `견적 요청 품목 코드 (${selectedCodes.length}종 자동 첨부)`}
-              </span>
+              <span>{t.selectedTitle(selectedCodes.length)}</span>
               <button
                 type="button"
                 onClick={onClearCodes}
                 className="underline text-[10.5px] font-semibold"
                 style={{ color: 'var(--ux-ink-3)' }}
               >
-                {isEn ? 'Clear all' : '전체 비우기'}
+                {t.clearAll}
               </button>
             </span>
             {selectedCodes.map((code) => (
@@ -361,7 +320,7 @@ export function LucianInquiryForm({
                 <button
                   type="button"
                   onClick={() => onRemoveCode(code)}
-                  aria-label={`${code} 제거`}
+                  aria-label={t.removeCodeAria(code)}
                 >
                   ×
                 </button>
@@ -371,9 +330,7 @@ export function LucianInquiryForm({
         )}
 
         {/* 문의 내용 + 원형 글자 수 게이지 */}
-        <span className="u295-lb">
-          {isEn ? 'Message / Item & Bale Weight Requirements *' : '문의 내용 (희망 품목 · 베일 중량 · 시즌 등) *'}
-        </span>
+        <span className="u295-lb">{t.msgLabel}</span>
         <div className="u295-mw">
           <textarea
             className="u295-tx"
@@ -383,16 +340,10 @@ export function LucianInquiryForm({
             onChange={(e) => setMessage(e.target.value)}
             placeholder={
               typeKey === 'EXPORT'
-                ? isEn
-                  ? 'e.g. Looking for 1x40ft HQ summer mix (100kg bales) to Jakarta, FOB Incheon quotation.'
-                  : '예: 40ft HQ 하절기 믹스(100kg 베일) 자카르타 FOB 인천 견적 요청드립니다.'
+                ? t.msgPhExport
                 : typeKey === 'SUPPLY'
-                  ? isEn
-                    ? 'Please describe clothing type, condition, and desired pickup schedule.'
-                    : '원물 종류(수거 헌옷 / 매장 재고 / 보루 원물), 상태 및 상차 가능 일정을 남겨주세요.'
-                  : isEn
-                    ? 'Please share your visit purpose and number of visitors.'
-                    : '공장 선별 라인 견학, 샘플 검수 또는 기타 문의 사항을 남겨주세요.'
+                  ? t.msgPhSupply
+                  : t.msgPhVisit
             }
           />
           <svg className="u295-rg" viewBox="0 0 22 22" aria-hidden="true">
@@ -417,31 +368,21 @@ export function LucianInquiryForm({
         )}
 
         <button type="submit" className="u295-go" disabled={!canSubmit}>
-          {submitting
-            ? isEn
-              ? 'Sending...'
-              : '접수 중...'
-            : isEn
-              ? 'Submit Inquiry'
-              : '문의 접수하기'}
+          {submitting ? t.submitting : t.submit}
         </button>
       </form>
 
       {/* 접수 완료 카드 */}
       <div className="u295-dn" role="status" aria-live="polite">
         <i className="u295-dn-ic" aria-hidden="true" />
-        <b>{isEn ? 'Inquiry Received' : '문의가 정상 접수되었습니다'}</b>
-        <p>
-          {isEn
-            ? 'Thank you for contacting Onnuri LD Trading. Our export team will reply via your provided contact shortly.'
-            : '온누리LD무역에 문의해 주셔서 감사합니다. 담당자가 확인 후 남겨주신 연락처로 신속히 회신드리겠습니다.'}
-        </p>
+        <b>{t.doneTitle}</b>
+        <p>{t.doneBody}</p>
         <div className="u295-ref">
-          {isEn ? 'Reference Number' : '접수 번호'}
+          {t.refLabel}
           <strong>{sentRefNo ?? ''}</strong>
         </div>
         <button type="button" className="u295-reset" onClick={handleReset}>
-          {isEn ? 'Send another inquiry' : '추가 문의 작성하기'}
+          {t.resetBtn}
         </button>
       </div>
     </div>

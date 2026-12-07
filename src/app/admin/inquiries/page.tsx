@@ -434,7 +434,13 @@ export default function AdminInquiriesPage() {
                           color: 'var(--ux-ink-3)',
                         }}
                       >
-                        {row.lang.toUpperCase()}
+                        {row.lang === 'es'
+                          ? 'ES · 스페인어'
+                          : row.lang === 'th'
+                            ? 'TH · 태국어'
+                            : row.lang === 'en'
+                              ? 'EN · English'
+                              : 'KO · 한국어'}
                       </span>
                     </div>
 

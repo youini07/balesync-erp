@@ -64,11 +64,35 @@ const KDF_SALT = 'onnurild-balesync-backup-salt-v1';
 const ARCHIVE_FORMAT = 'balesync-backup-v1' as const;
 export const LOCAL_RETENTION_DAYS = 30;
 const LOCAL_MAX_FILES = 60;
-const MAX_RUN_HISTORY = 200;
+const MAX_IMPORTANT_RUN_HISTORY = 120;
+const MAX_SYNC_RUN_HISTORY = 80;
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB 안전 상한
+const DEFAULT_REALTIME_SYNC_MINUTES = 5;
 
 /** 경로 탐색(../) 차단을 위한 엄격한 로컬 백업 파일명 정규식 */
 const LOCAL_BACKUP_FILENAME_RE = /^balesync-\d{8}-\d{6}-[a-z-]{3,16}\.json\.gz$/;
+/** 5분 변경감지 최신 로컬 안전본 (기존 30일 스냅샷 60개 보관함과 격리된 단일 고정 파일) */
+export const REALTIME_LOCAL_FILENAME = 'balesync-realtime-latest.json.gz';
+
+function isAllowedLocalBackupFile(name: string): boolean {
+  return name === REALTIME_LOCAL_FILENAME || LOCAL_BACKUP_FILENAME_RE.test(name);
+}
+
+interface BackupSyncState {
+  lastFingerprint: string | null;
+  lastSyncedAt: string | null;
+  lastSlotKey: string | null;
+}
+
+/** 환경변수 BACKUP_REALTIME_MINUTES (기본 5분, 0이면 비활성, 최대 1440분) */
+export function getRealtimeSyncMinutes(): number {
+  const raw = process.env.BACKUP_REALTIME_MINUTES?.trim();
+  if (!raw) return DEFAULT_REALTIME_SYNC_MINUTES;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_REALTIME_SYNC_MINUTES;
+  if (parsed === 0) return 0;
+  return Math.min(1440, Math.max(1, parsed));
+}
 
 export interface ExternalStorageConfig {
   configured: boolean;
@@ -100,6 +124,8 @@ declare global {
   // eslint-disable-next-line no-var
   var __balesyncBackupTimer: ReturnType<typeof setTimeout> | undefined;
   // eslint-disable-next-line no-var
+  var __balesyncRealtimeTimer: ReturnType<typeof setInterval> | undefined;
+  // eslint-disable-next-line no-var
   var __balesyncBackupInFlight: boolean | undefined;
 }
 
@@ -116,6 +142,54 @@ function getBackupDir(): string {
 
 function getRunHistoryPath(): string {
   return path.join(getDataDir(), '.balesync-backup-runs.json');
+}
+
+function getSyncStatePath(): string {
+  return path.join(getDataDir(), '.balesync-backup-state.json');
+}
+
+function readSyncState(): BackupSyncState {
+  try {
+    const p = getSyncStatePath();
+    if (!fs.existsSync(p)) {
+      return { lastFingerprint: null, lastSyncedAt: null, lastSlotKey: null };
+    }
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8')) as Partial<BackupSyncState>;
+    return {
+      lastFingerprint: typeof raw.lastFingerprint === 'string' ? raw.lastFingerprint : null,
+      lastSyncedAt: typeof raw.lastSyncedAt === 'string' ? raw.lastSyncedAt : null,
+      lastSlotKey: typeof raw.lastSlotKey === 'string' ? raw.lastSlotKey : null,
+    };
+  } catch {
+    return { lastFingerprint: null, lastSyncedAt: null, lastSlotKey: null };
+  }
+}
+
+function writeSyncState(next: BackupSyncState): void {
+  try {
+    writeAtomic(getSyncStatePath(), JSON.stringify(next, null, 2));
+  } catch {
+    // 상태 파일 쓰기 실패 시 백업 흐름은 중단하지 않음
+  }
+}
+
+/**
+ * 현재 Live ERP 스냅샷 + 홈페이지 문의함 전체 내용의 SHA-256 변경 지문(Fingerprint)
+ * - 약 155 KB 규모라 계산 시간이 1ms 미만이며, 단일 메모/단가/문의 메모 수정도 빠짐없이 감지합니다.
+ */
+export function computeLiveDataFingerprint(): string {
+  const snapshot = getServerSnapshot();
+  const inquiries = listInquiries();
+  return sha256Hex(JSON.stringify({ snapshot, inquiries }));
+}
+
+/** KST 기준 5분 단위 내림 슬롯 키 (예: '0000', '0005', ..., '2355' — 24시간 288슬롯 순환) */
+function formatKstFiveMinSlot(date: Date = new Date()): string {
+  const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+  const hh = String(kst.getUTCHours()).padStart(2, '0');
+  const flooredMin = Math.floor(kst.getUTCMinutes() / 5) * 5;
+  const mm = String(flooredMin).padStart(2, '0');
+  return `${hh}${mm}`;
 }
 
 function ensureDir(dirPath: string): void {
@@ -737,7 +811,17 @@ export function appendBackupRun(
   };
   try {
     const prev = readRunHistory();
-    const next = [item, ...prev].slice(0, MAX_RUN_HISTORY);
+    const combined = [item, ...prev];
+    // 5분 동기화 이력(SYNC_5M)이 수동·일일·복원 등 중요 이력을 밀어내지 않도록 분리 보관
+    const important = combined
+      .filter((r) => r.triggerType !== 'SYNC_5M')
+      .slice(0, MAX_IMPORTANT_RUN_HISTORY);
+    const syncOnly = combined
+      .filter((r) => r.triggerType === 'SYNC_5M')
+      .slice(0, MAX_SYNC_RUN_HISTORY);
+    const next = [...important, ...syncOnly].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
     writeAtomic(getRunHistoryPath(), JSON.stringify(next, null, 2));
   } catch {
     // 디스크 쓰기 실패 시 호출 흐름을 중단하지 않음
@@ -830,15 +914,16 @@ export function listLocalSnapshots(): LocalBackupFileItem[] {
   const items: LocalBackupFileItem[] = [];
 
   for (const name of entries) {
-    if (!LOCAL_BACKUP_FILENAME_RE.test(name)) continue;
+    if (!isAllowedLocalBackupFile(name)) continue;
     try {
       const stat = fs.statSync(path.join(dir, name));
       if (!stat.isFile()) continue;
+      const isRealtime = name === REALTIME_LOCAL_FILENAME;
       const tagMatch = name.match(/^balesync-\d{8}-\d{6}-([a-z-]+)\.json\.gz$/);
       const createdMs = stat.mtimeMs;
       items.push({
         fileName: name,
-        tag: tagMatch?.[1] || 'manual',
+        tag: isRealtime ? 'realtime-latest' : tagMatch?.[1] || 'manual',
         byteSize: stat.size,
         createdAt: new Date(createdMs).toISOString(),
         ageDays: Math.max(0, Math.floor((nowMs - createdMs) / (24 * 60 * 60 * 1000))),
@@ -848,15 +933,19 @@ export function listLocalSnapshots(): LocalBackupFileItem[] {
     }
   }
 
-  return items.sort((a, b) => b.fileName.localeCompare(a.fileName));
+  return items.sort((a, b) => {
+    if (a.fileName === REALTIME_LOCAL_FILENAME) return -1;
+    if (b.fileName === REALTIME_LOCAL_FILENAME) return 1;
+    return b.fileName.localeCompare(a.fileName);
+  });
 }
 
-/** 30일 경과 또는 최대 60개 초과 로컬 백업 자동 정리 */
+/** 30일 경과 또는 최대 60개 초과 로컬 백업 자동 정리 (5분 최신 안전본 파일은 격리 제외) */
 export function pruneOldLocalSnapshots(): number {
   const dir = getBackupDir();
   if (!fs.existsSync(dir)) return 0;
 
-  const list = listLocalSnapshots();
+  const list = listLocalSnapshots().filter((f) => f.fileName !== REALTIME_LOCAL_FILENAME);
   const cutoffMs = Date.now() - LOCAL_RETENTION_DAYS * 24 * 60 * 60 * 1000;
   let removed = 0;
 
@@ -881,7 +970,7 @@ export function pruneOldLocalSnapshots(): number {
 /** 안전한 로컬 스냅샷 파일 읽기 (path traversal 차단) */
 export function readLocalSnapshotFile(fileName: string): Buffer {
   const trimmed = fileName.trim();
-  if (!LOCAL_BACKUP_FILENAME_RE.test(trimmed)) {
+  if (!isAllowedLocalBackupFile(trimmed)) {
     throw new Error('허용되지 않은 백업 파일명입니다.');
   }
   const dir = path.resolve(getBackupDir());
@@ -1048,6 +1137,13 @@ export async function runFullBackup(params: {
         errorMessage: null,
       });
 
+      // 수동/일일 R2 백업 성공 직후 동일한 내용의 중복 5분 동기화 방지
+      writeSyncState({
+        lastFingerprint: computeLiveDataFingerprint(),
+        lastSyncedAt: new Date().toISOString(),
+        lastSlotKey: formatKstFiveMinSlot(),
+      });
+
       return {
         ok: true,
         localRun: localResult.run!,
@@ -1075,6 +1171,133 @@ export async function runFullBackup(params: {
         externalRun: failedExt,
         externalSkippedReason: null,
       };
+    }
+    } finally {
+      globalThis.__balesyncBackupInFlight = false;
+    }
+}
+
+/**
+ * 5분 변경감지 준실시간 백업 동기화 (`SYNC_5M`)
+ * - 직전 동기화 지문(SHA-256)과 동일하면 디스크 쓰기·R2 업로드·로그 기록 모두 0회로 즉시 건너뜁니다.
+ * - 변경 감지 시:
+ *   1) 로컬 고정 안전본 1개(/data/backups/balesync-realtime-latest.json.gz) 원자적 덮어쓰기 (30일 보관함 보호)
+ *   2) R2/S3 설정 시 AES-256-GCM 암호화하여 `latest.json.gz.enc` + `h24/slot-HHMM.json.gz.enc`(24시간 288슬롯 타임머신) 동시 업로드
+ */
+export async function runRealtimeSyncIfDirty(params?: {
+  triggeredBy?: string;
+}): Promise<{
+  ok: boolean;
+  skipped: 'in-flight' | 'no-changes' | null;
+  slotKey: string | null;
+  run: BackupRunItem | null;
+}> {
+  if (globalThis.__balesyncBackupInFlight) {
+    return { ok: true, skipped: 'in-flight', slotKey: null, run: null };
+  }
+
+  const currentFp = computeLiveDataFingerprint();
+  const prevState = readSyncState();
+  if (prevState.lastFingerprint && prevState.lastFingerprint === currentFp) {
+    return { ok: true, skipped: 'no-changes', slotKey: prevState.lastSlotKey, run: null };
+  }
+
+  globalThis.__balesyncBackupInFlight = true;
+  const started = Date.now();
+  const slotKey = formatKstFiveMinSlot();
+  const triggeredBy = params?.triggeredBy || 'AUTO_REALTIME_5M';
+
+  try {
+    const archive = buildBackupArchive();
+    const jsonBuf = Buffer.from(JSON.stringify(archive), 'utf8');
+    const gzBuffer = await gzipAsync(jsonBuf, { level: 6 });
+
+    // 1) 로컬 최신 5분 안전본 단일 파일 갱신 (기존 30일 일일 스냅샷과 격리)
+    writeAtomic(path.join(getBackupDir(), REALTIME_LOCAL_FILENAME), gzBuffer);
+
+    const extCfg = getExternalStorageConfig();
+    if (!extCfg.configured) {
+      const sha = sha256Hex(gzBuffer);
+      const run = appendBackupRun({
+        triggerType: 'SYNC_5M',
+        storageTarget: 'LOCAL',
+        status: 'SUCCESS',
+        objectKey: REALTIME_LOCAL_FILENAME,
+        byteSize: gzBuffer.length,
+        sha256Short: sha.slice(0, 12),
+        encrypted: false,
+        durationMs: Date.now() - started,
+        triggeredBy,
+        summary: `로컬 5분 최신본 갱신 (원장 ${archive.counts.ledger}건 · 문의 ${archive.counts.inquiries}건)`,
+        errorMessage: null,
+      });
+      writeSyncState({
+        lastFingerprint: currentFp,
+        lastSyncedAt: run.createdAt,
+        lastSlotKey: slotKey,
+      });
+      return { ok: true, skipped: null, slotKey, run };
+    }
+
+    // 2) 외부 R2/S3 AES-256-GCM 암호화 업로드 (latest + 24시간 5분 순환 슬롯)
+    const target: BackupStorageTarget = extCfg.provider === 'RAILWAY_S3' ? 'S3' : 'R2';
+    const latestKey = `${extCfg.keyPrefix}/realtime/latest.json.gz.enc`;
+    const slotObjectKey = `${extCfg.keyPrefix}/realtime/h24/slot-${slotKey}.json.gz.enc`;
+
+    try {
+      const { passphrase } = getActiveEncryptionPassphrase();
+      const encBuf = encryptBufferAes256Gcm(gzBuffer, passphrase);
+
+      const { sha256 } = await uploadBufferToExternalStorage({
+        config: extCfg,
+        objectKey: latestKey,
+        body: encBuf,
+        contentType: 'application/octet-stream',
+      });
+      await uploadBufferToExternalStorage({
+        config: extCfg,
+        objectKey: slotObjectKey,
+        body: encBuf,
+        contentType: 'application/octet-stream',
+      });
+
+      const run = appendBackupRun({
+        triggerType: 'SYNC_5M',
+        storageTarget: target,
+        status: 'SUCCESS',
+        objectKey: slotObjectKey,
+        byteSize: encBuf.length,
+        sha256Short: sha256.slice(0, 12),
+        encrypted: true,
+        durationMs: Date.now() - started,
+        triggeredBy,
+        summary: `최신본(latest) + 24h 타임머신(slot-${slotKey}) 동기화 · 원장 ${archive.counts.ledger}건`,
+        errorMessage: null,
+      });
+
+      writeSyncState({
+        lastFingerprint: currentFp,
+        lastSyncedAt: run.createdAt,
+        lastSlotKey: slotKey,
+      });
+
+      return { ok: true, skipped: null, slotKey, run };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '5분 자동 외부 동기화 실패';
+      const failedRun = appendBackupRun({
+        triggerType: 'SYNC_5M',
+        storageTarget: target,
+        status: 'FAILED',
+        objectKey: slotObjectKey,
+        byteSize: 0,
+        sha256Short: null,
+        encrypted: true,
+        durationMs: Date.now() - started,
+        triggeredBy,
+        summary: `버킷 ${extCfg.bucketName} · 다음 5분 주기에 자동 재시도`,
+        errorMessage: msg,
+      });
+      return { ok: false, skipped: null, slotKey, run: failedRun };
     }
   } finally {
     globalThis.__balesyncBackupInFlight = false;
@@ -1352,6 +1575,17 @@ export function getServerHealthReport(): ServerHealthReport {
 
   const localFiles = listLocalSnapshots();
   const extCfg = getExternalStorageConfig();
+  const syncState = readSyncState();
+  const realtimeSyncMinutes = getRealtimeSyncMinutes();
+  let pendingRealtimeSync = false;
+  if (snapValid && realtimeSyncMinutes > 0) {
+    try {
+      const currentFp = computeLiveDataFingerprint();
+      pendingRealtimeSync = syncState.lastFingerprint !== currentFp;
+    } catch {
+      pendingRealtimeSync = false;
+    }
+  }
   const ok = accessible && writable && snapValid;
 
   return {
@@ -1379,6 +1613,9 @@ export function getServerHealthReport(): ServerHealthReport {
       hasDedicatedEncryptionKey: extCfg.hasDedicatedEncryptionKey,
       lastLocalBackupAt: lastLocal,
       lastExternalBackupAt: lastExternal,
+      lastRealtimeSyncAt: syncState.lastSyncedAt,
+      realtimeSyncMinutes,
+      pendingRealtimeSync,
       nextAutoBackupAt: getNextKstAutoBackupDate().toISOString(),
       schedulerActive: Boolean(globalThis.__balesyncBackupSchedulerStarted),
     },
@@ -1489,4 +1726,27 @@ export function startDailyBackupScheduler(): void {
   };
 
   scheduleNext();
+
+  // 변경 감지 기반 5분 준실시간 자동 동기화 타이머 등록 (기본 5분, .unref()로 SIGTERM 안전 종료 보장)
+  const intervalMin = getRealtimeSyncMinutes();
+  if (intervalMin > 0) {
+    const intervalTimer = setInterval(() => {
+      void runRealtimeSyncIfDirty({ triggeredBy: `AUTO_REALTIME_${intervalMin}M` })
+        .then((res) => {
+          if (!res.skipped && res.run) {
+            console.info(
+              `[BaleSync Backup] ${intervalMin}분 자동 동기화 (${res.run.storageTarget}=${res.run.status}, slot=${res.slotKey})`
+            );
+          }
+        })
+        .catch((err) => {
+          console.error(`[BaleSync Backup] ${intervalMin}분 자동 동기화 오류:`, err);
+        });
+    }, intervalMin * 60 * 1000);
+
+    if (typeof intervalTimer.unref === 'function') {
+      intervalTimer.unref();
+    }
+    globalThis.__balesyncRealtimeTimer = intervalTimer;
+  }
 }

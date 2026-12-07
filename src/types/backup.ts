@@ -7,6 +7,7 @@ export type ExternalStorageProvider = 'CLOUDFLARE_R2' | 'RAILWAY_S3' | 'NONE';
 
 export type BackupTriggerType =
   | 'AUTO'
+  | 'SYNC_5M'
   | 'MANUAL'
   | 'CRON_API'
   | 'PRE_RESTORE'
@@ -92,6 +93,9 @@ export interface ServerHealthReport {
     hasDedicatedEncryptionKey: boolean;
     lastLocalBackupAt: string | null;
     lastExternalBackupAt: string | null;
+    lastRealtimeSyncAt: string | null;
+    realtimeSyncMinutes: number;
+    pendingRealtimeSync: boolean;
     nextAutoBackupAt: string;
     schedulerActive: boolean;
   };

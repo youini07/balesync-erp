@@ -15,17 +15,18 @@ import {
   LucianPillTabs,
   type LucianPillTabItem,
 } from '@/components/lucian';
+import { HOME_TRANSLATIONS } from '@/data/home-translations';
 import { extractChoseong } from '@/lib/utils/choseong';
+import { normalizeSearchText, type HomeLang } from '@/lib/utils/home-i18n';
 import type {
   PublicCatalogItem,
   PublicCategorySummary,
 } from '@/lib/utils/public-catalog';
 import { exportPublicCatalogExcel } from '@/lib/utils/public-catalog-export';
 import type { CategoryKo } from '@/types/balesync';
-import type { MobileLang } from '@/lib/utils/mobile-i18n';
 
 export interface HomeProductCatalogProps {
-  lang: MobileLang;
+  lang: HomeLang;
   items: PublicCatalogItem[];
   categories: PublicCategorySummary[];
   majorCount: number;
@@ -36,8 +37,39 @@ export interface HomeProductCatalogProps {
 
 const DEFAULT_VISIBLE_LIMIT = 12;
 
+function getCategoryPrimary(cat: PublicCategorySummary, lang: HomeLang): string {
+  if (lang === 'en') return cat.shortEn;
+  if (lang === 'es') return cat.shortEs;
+  if (lang === 'th') return cat.shortTh;
+  return cat.ko;
+}
+
+function getCategorySub(cat: PublicCategorySummary, lang: HomeLang): string {
+  if (lang === 'en') return cat.ko;
+  return cat.shortEn;
+}
+
+function getItemCategoryLabel(item: PublicCatalogItem, lang: HomeLang): string {
+  if (lang === 'en') return item.categoryEn;
+  if (lang === 'es') return item.categoryEs;
+  if (lang === 'th') return item.categoryTh;
+  return `${item.categoryKo} (${item.categoryEn})`;
+}
+
+function getItemPrimaryName(item: PublicCatalogItem, lang: HomeLang): string {
+  if (lang === 'en') return item.nameEn;
+  if (lang === 'es') return item.nameEs;
+  if (lang === 'th') return item.nameTh;
+  return item.nameKo;
+}
+
+function getItemSecondaryName(item: PublicCatalogItem, lang: HomeLang): string {
+  if (lang === 'en') return item.nameKo;
+  return item.nameEn;
+}
+
 /**
- * 온누리LD무역 7대 카테고리 · 194종 공개 수출 품목 카탈로그
+ * 온누리LD무역 7대 카테고리 · 194종 공개 수출 품목 카탈로그 (KO · EN · ES · TH)
  *
  * [보안 의도]
  * 서버 컴포넌트에서 unit_price(수출 단가)와 현재고 수량이 완전히 제거된
@@ -52,7 +84,7 @@ export function HomeProductCatalog({
   onToggleCode,
   onJumpContact,
 }: HomeProductCatalogProps) {
-  const isEn = lang === 'en';
+  const t = HOME_TRANSLATIONS[lang].catalog;
   const [activeCat, setActiveCat] = useState<'ALL' | CategoryKo>('ALL');
   const [query, setQuery] = useState('');
   const [majorOnly, setMajorOnly] = useState(false);
@@ -63,35 +95,42 @@ export function HomeProductCatalog({
   const tabItems = useMemo<LucianPillTabItem[]>(() => {
     const base: LucianPillTabItem = {
       id: 'ALL',
-      label: isEn ? 'All Items' : '전체 (All)',
+      label: t.allTab,
       count: items.length,
     };
     const catTabs: LucianPillTabItem[] = categories.map((c) => ({
       id: c.ko,
-      label: isEn ? c.shortEn : `${c.ko} (${c.shortEn})`,
+      label: lang === 'ko' ? `${c.ko} (${c.shortEn})` : getCategoryPrimary(c, lang),
       count: c.count,
       accentColor: c.accentHex,
     }));
     return [base, ...catTabs];
-  }, [categories, isEn, items.length]);
+  }, [categories, items.length, lang, t.allTab]);
 
   const filtered = useMemo(() => {
-    const q = query.replace(/\s+/g, '').toLowerCase();
+    const qRaw = query.replace(/\s+/g, '').toLowerCase();
+    const qNorm = normalizeSearchText(query);
+
     const list = items.filter((item) => {
       if (activeCat !== 'ALL' && item.categoryKo !== activeCat) return false;
       if (majorOnly && !item.isMajor) return false;
-      if (!q) return true;
+      if (!qRaw) return true;
+
       const nameKo = item.nameKo.replace(/\s+/g, '').toLowerCase();
       const catKo = item.categoryKo.replace(/\s+/g, '').toLowerCase();
       return (
-        item.code.replace(/\s+/g, '').toLowerCase().includes(q) ||
-        nameKo.includes(q) ||
-        item.nameEn.replace(/\s+/g, '').toLowerCase().includes(q) ||
-        catKo.includes(q) ||
-        item.categoryEn.replace(/\s+/g, '').toLowerCase().includes(q) ||
-        extractChoseong(nameKo).includes(q) ||
-        extractChoseong(catKo).includes(q) ||
-        item.hsCode.includes(q)
+        item.code.replace(/\s+/g, '').toLowerCase().includes(qRaw) ||
+        nameKo.includes(qRaw) ||
+        normalizeSearchText(item.nameEn).includes(qNorm) ||
+        normalizeSearchText(item.nameEs).includes(qNorm) ||
+        item.nameTh.replace(/\s+/g, '').toLowerCase().includes(qRaw) ||
+        catKo.includes(qRaw) ||
+        normalizeSearchText(item.categoryEn).includes(qNorm) ||
+        normalizeSearchText(item.categoryEs).includes(qNorm) ||
+        item.categoryTh.replace(/\s+/g, '').toLowerCase().includes(qRaw) ||
+        extractChoseong(nameKo).includes(qRaw) ||
+        extractChoseong(catKo).includes(qRaw) ||
+        item.hsCode.includes(qRaw)
       );
     });
     // 주력(Best Seller) 품목 우선 정렬
@@ -114,29 +153,19 @@ export function HomeProductCatalog({
         {/* 섹션 헤더 */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2.5 max-w-2xl">
-            <span className="onnuri-section-eyebrow">
-              {isEn ? 'EXPORT PRODUCT CATALOG' : 'PRODUCTS · 수출 품목 카탈로그'}
-            </span>
+            <span className="onnuri-section-eyebrow">{t.eyebrow}</span>
             <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-              {isEn
-                ? `7 Standard Categories · ${items.length} Export Bale Codes`
-                : `7대 표준 카테고리 · ${items.length}종 정밀 선별 품목`}
+              {t.title(items.length)}
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--ux-ink-2)' }}>
-              {isEn
-                ? 'Browse our standardized factory bale codes (HS 6309.00 & 6310.90). Select items to attach directly to your container quote request. FOB/CIF prices are quoted privately upon inquiry.'
-                : '실제 공장에서 압축·출고하는 표준 마대 표기 코드(HS 6309.00 · 6310.90) 전수 목록입니다. 희망 품목을 [견적 담기]하면 하단 문의 폼에 자동 첨부되며, 단가는 바이어별 컨테이너 구성에 맞춰 개별 견적드립니다.'}
+              {t.desc}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <LucianDownloadButton
-              label={
-                isEn
-                  ? 'Download Catalog (.xlsx)'
-                  : '수출 품목표 다운로드 (.xlsx)'
-              }
-              doneLabel={isEn ? 'Downloaded' : '다운로드 완료'}
+              label={t.downloadLabel}
+              doneLabel={t.downloadDone}
               onDownload={() => exportPublicCatalogExcel(items, lang)}
             />
           </div>
@@ -154,7 +183,7 @@ export function HomeProductCatalog({
                   setActiveCat(isSelected ? 'ALL' : cat.ko);
                   setShowAll(false);
                 }}
-                className="lx-card p-3.5 text-left transition-all cursor-pointer hover:-translate-y-0.5"
+                className="lx-card p-3.5 text-left transition-all cursor-pointer hover:-translate-y-0.5 min-w-0"
                 style={{
                   borderColor: isSelected ? cat.accentHex : 'var(--ux-line)',
                   boxShadow: isSelected
@@ -175,19 +204,19 @@ export function HomeProductCatalog({
                   </span>
                 </div>
                 <div className="mt-2.5 text-sm font-extrabold leading-tight truncate">
-                  {isEn ? cat.shortEn : cat.ko}
+                  {getCategoryPrimary(cat, lang)}
                 </div>
                 <div
                   className="text-[11px] truncate mt-0.5"
                   style={{ color: 'var(--ux-ink-3)' }}
                 >
-                  {isEn ? cat.ko : cat.shortEn}
+                  {getCategorySub(cat, lang)}
                 </div>
                 <div
                   className="mt-2 text-xs font-mono font-bold"
                   style={{ color: isSelected ? cat.accentHex : 'var(--ux-ink-2)' }}
                 >
-                  {cat.count} {isEn ? 'codes' : '종'}
+                  {cat.count} {t.codesUnit}
                 </div>
               </button>
             );
@@ -206,12 +235,8 @@ export function HomeProductCatalog({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={
-                  isEn
-                    ? 'Search by code (e.g. 005-ASP, denim, jacket, wiping rag)...'
-                    : '품목 코드(005-ASP), 품목명(청바지·패딩·보루) 또는 초성(ㅊㅂㅈ) 검색...'
-                }
-                aria-label={isEn ? 'Search export items' : '수출 품목 검색'}
+                placeholder={t.searchPlaceholder}
+                aria-label={t.searchAria}
                 className="lx-input w-full h-10 pl-9 pr-9 text-sm"
               />
               {query && (
@@ -220,7 +245,7 @@ export function HomeProductCatalog({
                   onClick={() => setQuery('')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded hover:opacity-75 cursor-pointer"
                   style={{ color: 'var(--ux-ink-3)' }}
-                  aria-label="검색어 지우기"
+                  aria-label={t.clearSearchAria}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -231,7 +256,7 @@ export function HomeProductCatalog({
               type="button"
               onClick={() => setMajorOnly((v) => !v)}
               aria-pressed={majorOnly}
-              className="h-10 px-3.5 rounded-lg border inline-flex items-center justify-center gap-1.5 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+              className="h-10 px-3.5 rounded-lg border inline-flex items-center justify-center gap-1.5 text-xs font-bold shrink-0 cursor-pointer transition-colors whitespace-nowrap"
               style={
                 majorOnly
                   ? {
@@ -246,12 +271,8 @@ export function HomeProductCatalog({
                     }
               }
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                {isEn
-                  ? `Best Sellers Only (${majorCount})`
-                  : `수출 주력 품목만 (${majorCount}종)`}
-              </span>
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>{t.bestOnly(majorCount)}</span>
             </button>
           </div>
 
@@ -263,7 +284,7 @@ export function HomeProductCatalog({
               setShowAll(false);
             }}
             size="sm"
-            ariaLabel={isEn ? 'Product category filter' : '수출 품목 카테고리 필터'}
+            ariaLabel={t.filterAria}
           />
         </div>
 
@@ -274,14 +295,10 @@ export function HomeProductCatalog({
             style={{ borderColor: 'var(--ux-line)' }}
           >
             <span className="font-bold">
-              {isEn
-                ? `Showing ${visibleRows.length} of ${filtered.length} items`
-                : `조회 결과 ${filtered.length}종 중 ${visibleRows.length}종 표시`}
+              {t.showing(visibleRows.length, filtered.length)}
             </span>
             <span className="text-[11px]" style={{ color: 'var(--ux-ink-3)' }}>
-              {isEn
-                ? 'FOB / CIF pricing available upon inquiry'
-                : '단가 · 재고 수량은 비공개 (견적 문의 시 안내)'}
+              {t.priceNote}
             </span>
           </div>
 
@@ -290,11 +307,7 @@ export function HomeProductCatalog({
               className="py-14 px-4 text-center space-y-2"
               style={{ color: 'var(--ux-ink-3)' }}
             >
-              <p className="text-sm font-semibold">
-                {isEn
-                  ? 'No matching export items found.'
-                  : '검색 조건에 일치하는 품목이 없습니다.'}
-              </p>
+              <p className="text-sm font-semibold">{t.emptyTitle}</p>
               <button
                 type="button"
                 onClick={() => {
@@ -304,7 +317,7 @@ export function HomeProductCatalog({
                 }}
                 className="lx-btn-ghost h-8 px-3 text-xs cursor-pointer"
               >
-                {isEn ? 'Reset filters' : '필터 초기화'}
+                {t.resetFilters}
               </button>
             </div>
           ) : (
@@ -314,29 +327,19 @@ export function HomeProductCatalog({
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="lx-table-head text-[11px]">
-                      <th className="py-2.5 px-4 font-semibold">
-                        {isEn ? 'Bale Code' : '마대 코드 (Code)'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold">
-                        {isEn ? 'Category' : '카테고리 (Category)'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold">
-                        {isEn ? 'Product Name (EN / KO)' : '품목명 (한글 / English)'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-right">
-                        {isEn ? 'Std. Weight' : '베일 중량'}
-                      </th>
-                      <th className="py-2.5 px-3 font-semibold text-center">
-                        HS Code
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold text-right">
-                        {isEn ? 'Quote List' : '견적 담기'}
-                      </th>
+                      <th className="py-2.5 px-4 font-semibold">{t.cols.code}</th>
+                      <th className="py-2.5 px-3 font-semibold">{t.cols.category}</th>
+                      <th className="py-2.5 px-3 font-semibold">{t.cols.name}</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">{t.cols.weight}</th>
+                      <th className="py-2.5 px-3 font-semibold text-center">HS Code</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">{t.cols.quote}</th>
                     </tr>
                   </thead>
                   <tbody className="text-[13px] tabular-nums">
                     {visibleRows.map((item) => {
                       const inQuote = selectedSet.has(item.code);
+                      const primaryName = getItemPrimaryName(item, lang);
+                      const secondaryName = getItemSecondaryName(item, lang);
                       return (
                         <tr key={item.code} className="lx-table-row">
                           <td className="py-2.5 px-4 font-mono font-bold whitespace-nowrap">
@@ -359,18 +362,16 @@ export function HomeProductCatalog({
                             className="py-2.5 px-3 text-xs whitespace-nowrap"
                             style={{ color: 'var(--ux-ink-2)' }}
                           >
-                            {isEn
-                              ? item.categoryEn
-                              : `${item.categoryKo} (${item.categoryEn})`}
+                            {getItemCategoryLabel(item, lang)}
                           </td>
                           <td className="py-2.5 px-3">
                             <div className="font-semibold">
-                              {isEn ? item.nameEn : item.nameKo}
+                              {primaryName}
                               <span
                                 className="ml-1.5 text-xs font-normal"
                                 style={{ color: 'var(--ux-ink-3)' }}
                               >
-                                {isEn ? item.nameKo : `(${item.nameEn})`}
+                                {lang === 'en' ? secondaryName : `(${secondaryName})`}
                               </span>
                             </div>
                           </td>
@@ -406,12 +407,12 @@ export function HomeProductCatalog({
                               {inQuote ? (
                                 <>
                                   <Check className="w-3 h-3" />
-                                  <span>{isEn ? 'Added' : '담김'}</span>
+                                  <span>{t.btnAdded}</span>
                                 </>
                               ) : (
                                 <>
                                   <Plus className="w-3 h-3" />
-                                  <span>{isEn ? 'Quote' : '견적 담기'}</span>
+                                  <span>{t.btnQuote}</span>
                                 </>
                               )}
                             </button>
@@ -462,19 +463,19 @@ export function HomeProductCatalog({
                           )}
                         </div>
                         <div className="text-xs font-semibold truncate">
-                          {isEn ? item.nameEn : item.nameKo}
+                          {getItemPrimaryName(item, lang)}
                         </div>
                         <div
                           className="text-[11px] truncate"
                           style={{ color: 'var(--ux-ink-3)' }}
                         >
-                          {isEn ? item.nameKo : item.nameEn} · HS {item.hsCode}
+                          {getItemSecondaryName(item, lang)} · HS {item.hsCode}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => onToggleCode(item.code)}
-                        className="h-8 px-3 rounded-full text-[11px] font-bold shrink-0 inline-flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-3 rounded-full text-[11px] font-bold shrink-0 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                         style={
                           inQuote
                             ? {
@@ -493,15 +494,7 @@ export function HomeProductCatalog({
                         ) : (
                           <Plus className="w-3.5 h-3.5" />
                         )}
-                        <span>
-                          {inQuote
-                            ? isEn
-                              ? 'Added'
-                              : '담김'
-                            : isEn
-                              ? 'Add'
-                              : '담기'}
-                        </span>
+                        <span>{inQuote ? t.btnAdded : t.btnAddShort}</span>
                       </button>
                     </div>
                   );
@@ -527,16 +520,12 @@ export function HomeProductCatalog({
                 {showAll ? (
                   <>
                     <ChevronUp className="w-4 h-4" />
-                    <span>{isEn ? 'Show fewer items' : '목록 접기'}</span>
+                    <span>{t.showLess}</span>
                   </>
                 ) : (
                   <>
                     <ChevronDown className="w-4 h-4" />
-                    <span>
-                      {isEn
-                        ? `Show all ${filtered.length} items (+${hiddenCount} more)`
-                        : `전체 ${filtered.length}종 모두 보기 (+${hiddenCount}종)`}
-                    </span>
+                    <span>{t.showAll(filtered.length, hiddenCount)}</span>
                   </>
                 )}
               </button>
@@ -546,9 +535,7 @@ export function HomeProductCatalog({
                   onClick={onJumpContact}
                   className="lx-btn-primary h-9 px-4 text-xs cursor-pointer"
                 >
-                  {isEn
-                    ? `Request quote for ${selectedCodes.length} selected →`
-                    : `선택한 ${selectedCodes.length}종 견적 문의하기 →`}
+                  {t.requestSelected(selectedCodes.length)}
                 </button>
               )}
             </div>

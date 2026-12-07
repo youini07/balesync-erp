@@ -12,6 +12,7 @@ import path from 'node:path';
 
 export type InquiryType = 'EXPORT' | 'SUPPLY' | 'VISIT';
 export type InquiryStatus = 'NEW' | 'IN_PROGRESS' | 'DONE';
+export type InquiryLang = 'ko' | 'en' | 'es' | 'th';
 
 export interface WebsiteInquiry {
   id: string;
@@ -29,7 +30,7 @@ export interface WebsiteInquiry {
   /** 홈페이지 카탈로그에서 [견적 담기]로 선택한 품목 코드 목록 */
   selectedCodes: string[];
   message: string;
-  lang: 'ko' | 'en';
+  lang: InquiryLang;
   adminNote?: string;
   createdAt: string;
   updatedAt: string;

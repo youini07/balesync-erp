@@ -6,6 +6,7 @@ import {
   deleteInquiry,
   listInquiries,
   updateInquiry,
+  type InquiryLang,
   type InquiryStatus,
   type InquiryType,
 } from '@/lib/server/inquiry-store';
@@ -88,7 +89,28 @@ export async function POST(req: NextRequest) {
     const region = clampText(body.region, 100);
     const optionTag = clampText(body.optionTag, 80);
     const message = clampText(body.message, 1500);
-    const lang: 'ko' | 'en' = body.lang === 'en' ? 'en' : 'ko';
+    const rawLang = clampText(body.lang, 8).toLowerCase();
+    const lang: InquiryLang =
+      rawLang === 'en' || rawLang === 'es' || rawLang === 'th' ? rawLang : 'ko';
+
+    const errContact: Record<InquiryLang, string> = {
+      ko: '연락처(이메일·전화번호·WhatsApp)를 입력해 주세요.',
+      en: 'Please provide an email, phone, or WhatsApp contact.',
+      es: 'Por favor ingrese un correo, teléfono o WhatsApp de contacto.',
+      th: 'กรุณาระบุอีเมล โทรศัพท์ หรือ WhatsApp สำหรับติดต่อกลับ',
+    };
+    const errMessage: Record<InquiryLang, string> = {
+      ko: '문의 내용을 입력해 주세요.',
+      en: 'Please enter your inquiry message.',
+      es: 'Por favor escriba el mensaje de su consulta.',
+      th: 'กรุณากรอกรายละเอียดคำถามของคุณ',
+    };
+    const defaultVisitor: Record<InquiryLang, string> = {
+      ko: '홈페이지 방문자',
+      en: 'Website Visitor',
+      es: 'Visitante Web',
+      th: 'ผู้เยี่ยมชมเว็บไซต์',
+    };
 
     const selectedCodes = Array.isArray(body.selectedCodes)
       ? body.selectedCodes
@@ -99,34 +121,16 @@ export async function POST(req: NextRequest) {
       : [];
 
     if (!contact || contact.length < 3) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            lang === 'en'
-              ? 'Please provide an email, phone, or WhatsApp contact.'
-              : '연락처(이메일·전화번호·WhatsApp)를 입력해 주세요.',
-        },
-        { status: 400 }
-      );
+      return NextResponse.json({ ok: false, error: errContact[lang] }, { status: 400 });
     }
 
     if (!message || message.length < 2) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            lang === 'en'
-              ? 'Please enter your inquiry message.'
-              : '문의 내용을 입력해 주세요.',
-        },
-        { status: 400 }
-      );
+      return NextResponse.json({ ok: false, error: errMessage[lang] }, { status: 400 });
     }
 
     const saved = createInquiry({
       type,
-      name: name || company || (lang === 'en' ? 'Website Visitor' : '홈페이지 방문자'),
+      name: name || company || defaultVisitor[lang],
       ...(company ? { company } : {}),
       contact,
       ...(region ? { region } : {}),

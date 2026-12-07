@@ -102,10 +102,24 @@ function formatUptime(sec: number): string {
   return `${mins}분`;
 }
 
+function formatKstTimeHHmm(iso: string | null | undefined): string {
+  if (!iso) return '03:00';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '03:00';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Seoul',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
 function getTriggerLabel(trigger: BackupRunItem['triggerType']): string {
   switch (trigger) {
     case 'AUTO':
-      return '자동 (Auto 03:00)';
+      return '일일 자동 (Auto 03:00)';
+    case 'SYNC_5M':
+      return '5분 자동 (Sync 5m)';
     case 'MANUAL':
       return '수동 (Manual)';
     case 'CRON_API':
@@ -122,6 +136,9 @@ function getTriggerLabel(trigger: BackupRunItem['triggerType']): string {
 }
 
 function getTagBadge(tag: string): { label: string; color: string; bg: string } {
+  if (tag === 'realtime-latest') {
+    return { label: '5분 최신본 (LIVE)', color: '#38bdf8', bg: 'rgba(56,189,248,0.16)' };
+  }
   if (tag === 'auto') {
     return { label: '자동 (AUTO)', color: '#10b981', bg: 'rgba(16,185,129,0.14)' };
   }
@@ -482,14 +499,16 @@ export function BackupSecurityPanel() {
               }}
             >
               <Clock className="w-3.5 h-3.5" />
-              매일 03:00 KST 자동 백업
+              {health?.backup.realtimeSyncMinutes
+                ? `변경 시 ${health.backup.realtimeSyncMinutes}분 자동 · 03:00 일일`
+                : '매일 03:00 KST 자동 백업'}
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight" style={{ color: 'var(--ux-ink)' }}>
             백업 · 보안 관제 <span className="font-normal text-sm opacity-70">(Backup &amp; Security)</span>
           </h1>
           <p className="text-xs sm:text-sm" style={{ color: 'var(--ux-ink-muted)' }}>
-            1차 영속 볼륨 30일 롤링 · 2차 외부 R2/S3 AES-256-GCM 암호화 · 3차 PC 다운로드 및 1클릭 안전 복원
+            변경 시 5분 자동 R2 동기화(24시간 타임머신) · 매일 03:00 일일 아카이브(30일) · PC 다운로드 및 1클릭 안전 복원
           </p>
         </div>
 
@@ -619,7 +638,7 @@ export function BackupSecurityPanel() {
           </div>
           <div className="text-xs" style={{ color: 'var(--ux-ink-muted)' }}>
             {metrics
-              ? `성공 ${metrics.successRuns30d} / 전체 ${metrics.totalRuns30d}회 · 다음 ${formatKstDateTime(health?.backup.nextAutoBackupAt).slice(12, 18)} KST`
+              ? `성공 ${metrics.successRuns30d} / 전체 ${metrics.totalRuns30d}회 · 다음 ${formatKstTimeHHmm(health?.backup.nextAutoBackupAt)} KST`
               : '이력 집계 중'}
           </div>
         </div>
