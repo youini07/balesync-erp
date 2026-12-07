@@ -40,6 +40,8 @@ const PANEL_CANDIDATES: Record<
   },
 };
 
+const MEDIA_CACHE_VERSION = 'v=2';
+
 function findFirstPublicFile(
   dirAbs: string,
   urlPrefix: string,
@@ -49,7 +51,7 @@ function findFirstPublicFile(
   for (const slug of slugs) {
     const filename = `${slug}.${ext}`;
     if (fs.existsSync(path.join(dirAbs, filename))) {
-      return `${urlPrefix}/${filename}`;
+      return `${urlPrefix}/${filename}?${MEDIA_CACHE_VERSION}`;
     }
   }
   return undefined;

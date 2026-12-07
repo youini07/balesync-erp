@@ -239,7 +239,7 @@ export function HomePageClient({
           {!heroImgErr && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src="/images/home/hero-warehouse.jpg"
+              src="/images/home/hero-warehouse.jpg?v=2"
               alt={
                 isEn
                   ? 'Onnuri LD Trading Korean used clothing export warehouse'
@@ -385,7 +385,7 @@ export function HomePageClient({
         {/* 4. 회사소개 & 품질 등급 기준 */}
         <HomeAboutSection lang={lang} />
 
-        {/* 5. 실제 공장 현장 4단계 영상 스트립 (Lucian #389 · 5:7 세로 비율) */}
+        {/* 5. 실제 공장 현장 4단계 영상 스트립 (Lucian #389 · 5:4 가로 풀폭) */}
         <section
           className="py-14 sm:py-20 border-t"
           style={{
@@ -393,7 +393,7 @@ export function HomePageClient({
             background: 'var(--ux-surface-2)',
           }}
         >
-          <div className="max-w-[968px] mx-auto px-4 sm:px-6 space-y-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-2">
                 <span className="onnuri-section-eyebrow">

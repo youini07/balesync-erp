@@ -1,11 +1,10 @@
 /* Lucian UX/UI Prompt #389 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#389 */
-/* 4단 5:7 세로 비율(0.714) 최적화 — 데스크톱 920px 기준 활성 패널 약 415×582px */
+/* 4단 5:4 가로 비율(1.25) 풀폭 최적화 — max-w-7xl(1232px) 기준 활성 패널 약 604×482px */
 .u389 {
   position: relative;
   width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
-  height: clamp(440px, calc(66.3vw - 41px), 602px);
+  max-width: 100%;
+  height: clamp(320px, calc(40.7vw - 17px), 502px);
   display: flex;
   gap: 8px;
   padding: 10px;
@@ -34,7 +33,7 @@
 }
 
 .u389-p.on {
-  flex-grow: 2.7;
+  flex-grow: 3.1;
 }
 
 .u389-img,
@@ -228,7 +227,7 @@
 }
 
 .u389-ds span {
-  max-width: 380px;
+  max-width: 490px;
   font-size: 13px;
   line-height: 1.5;
   font-weight: 500;
@@ -264,12 +263,12 @@
   outline-offset: 2px;
 }
 
-/* 375px 등 좁은 모바일: 활성 패널을 정확한 5:7 세로 비율로 표시 (위아래 잘림 없음) */
+/* 375px 등 좁은 모바일: 활성 패널을 정확한 5:4 가로 비율로 표시 (컴팩트하고 균형감 유지) */
 @media (max-width: 720px) {
   .u389 {
     flex-direction: column;
     height: auto;
-    max-width: 440px;
+    max-width: 100%;
     gap: 8px;
     padding: 8px;
     border-radius: 18px;
@@ -277,13 +276,13 @@
   .u389-p {
     flex: none;
     width: 100%;
-    height: 54px;
+    height: 52px;
     transition: height 0.38s cubic-bezier(0.3, 1, 0.3, 1);
   }
   .u389-p.on {
     flex-grow: 0;
     height: auto;
-    aspect-ratio: 5 / 7;
+    aspect-ratio: 5 / 4;
   }
   .u389-lb {
     left: 66px;
@@ -305,17 +304,18 @@
   }
   .u389-p.on .u389-lb {
     left: 16px;
-    bottom: 92px;
+    bottom: 84px;
     transform: none;
-    font-size: 19px;
+    font-size: 18px;
   }
   .u389-ds {
     left: 16px;
     right: 16px;
-    bottom: 16px;
+    bottom: 12px;
+    gap: 7px;
   }
   .u389-ds span {
-    font-size: 12.5px;
+    font-size: 12px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;

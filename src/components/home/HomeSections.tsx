@@ -188,7 +188,7 @@ export function HomeAboutSection({ lang }: SectionLangProps) {
               {!imgErr && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src="/images/home/sorting-line.jpg"
+                  src="/images/home/sorting-line.jpg?v=2"
                   alt={
                     isEn
                       ? 'Garment sorting and quality control station'

@@ -36,8 +36,8 @@ html {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 45%;
-  filter: brightness(0.58) contrast(1.04);
+  object-position: center 50%;
+  filter: brightness(0.72) contrast(1.04);
   transform: scale(1.02);
 }
 
