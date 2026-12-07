@@ -3,9 +3,16 @@ import '@/styles/lucian-tokens.css';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://www.onnurild.com'),
   title: '온누리LD무역 (Onnuri LD Trading) · 헌옷 수출 · 통합 ERP',
   description:
     '온누리엘디 무역(Onnuri LD Trading Co., Ltd.) 공식 회사소개 홈페이지 및 사내 전용 통합 ERP 시스템',
+  openGraph: {
+    siteName: '온누리LD무역 (Onnuri LD Trading)',
+    locale: 'ko_KR',
+    type: 'website',
+    url: 'https://www.onnurild.com',
+  },
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,

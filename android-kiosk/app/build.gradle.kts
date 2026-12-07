@@ -7,7 +7,7 @@ plugins {
 val defaultServerUrl: String = (
     project.findProperty("BALESYNC_SERVER_URL") as String?
         ?: System.getenv("BALESYNC_SERVER_URL")
-        ?: "https://superb-manifestation-production-d9b831be.up.railway.app"
+        ?: "https://www.onnurild.com"
 ).trim().trimEnd('/')
 
 val appVersionNameProp: String = (

@@ -146,3 +146,22 @@ export function deleteInquiry(id: string): boolean {
   writeToDisk(next);
   return true;
 }
+
+/**
+ * 백업 복원 시 홈페이지 문의함 목록 전체를 안전하게 교체·영속화합니다.
+ */
+export function replaceAllInquiries(rows: unknown[]): WebsiteInquiry[] {
+  const sanitized = rows
+    .filter(
+      (row): row is WebsiteInquiry =>
+        Boolean(row) &&
+        typeof row === 'object' &&
+        typeof (row as WebsiteInquiry).id === 'string' &&
+        typeof (row as WebsiteInquiry).refNo === 'string'
+    )
+    .slice(0, MAX_STORED_INQUIRIES);
+
+  globalThis.__balesyncInquiries = sanitized;
+  writeToDisk(sanitized);
+  return sanitized;
+}

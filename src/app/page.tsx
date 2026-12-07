@@ -22,6 +22,33 @@ export const metadata: Metadata = {
     'wiping rags HS 6310',
     'HS 6309',
   ],
+  alternates: {
+    canonical: 'https://www.onnurild.com/',
+  },
+  openGraph: {
+    title: '온누리LD무역 (Onnuri LD Trading) · 헌옷 · 구제의류 · 보루 수출 전문기업',
+    description:
+      '7대 표준 카테고리 · 194종 정밀 선별, 45~100kg 유압 압축 베일, 20ft/40ft HQ 직수출. 자체 실시간 ERP 검수로 오차 없는 정량·정품 컨테이너를 공급합니다.',
+    url: 'https://www.onnurild.com/',
+    siteName: '온누리LD무역 (Onnuri LD Trading)',
+    locale: 'ko_KR',
+    type: 'website',
+    images: [
+      {
+        url: '/images/home/hero-warehouse.jpg?v=2',
+        width: 1600,
+        height: 900,
+        alt: '온누리LD무역 수출용 압축 베일 전용 창고 (Onnuri LD Trading Bale Warehouse)',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: '온누리LD무역 (Onnuri LD Trading) · 헌옷 수출 전문기업',
+    description:
+      '7대 표준 카테고리 · 194종 정밀 선별, 45~100kg 유압 압축 베일, 20ft/40ft HQ 직수출.',
+    images: ['/images/home/hero-warehouse.jpg?v=2'],
+  },
 };
 
 /**

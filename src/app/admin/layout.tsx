@@ -69,6 +69,7 @@ const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
   '/admin/items': { ko: '품목 및 단가표', en: 'Item & Price Master' },
   '/admin/devices': { ko: '현장 기기 페어링', en: 'Device Pairing' },
   '/admin/logs': { ko: '작업자별 입력 로그', en: 'Worker Audit Logs' },
+  '/admin/backup': { ko: '백업 · 보안 관제', en: 'Backup & Security' },
 };
 
 export default function AdminLayout({
@@ -323,10 +324,20 @@ function AdminLayoutInner({
             icon: ClipboardList,
             countText: `${navStats.auditLogCount}`,
           },
+          ...(adminRole === 'OWNER'
+            ? [
+                {
+                  href: '/admin/backup',
+                  ko: '백업 · 보안 관제',
+                  en: 'Backup & Security',
+                  icon: ShieldCheck,
+                },
+              ]
+            : []),
         ],
       },
     ],
-    [navStats, newInquiryCount]
+    [adminRole, navStats, newInquiryCount]
   );
 
   const activeHref = useMemo(() => {

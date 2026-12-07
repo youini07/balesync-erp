@@ -45,9 +45,7 @@ export default function TabletDownloadPage() {
   const { lang, setLang, isEn, t } = useMobileLang();
   const [meta, setMeta] = useState<ApkMetaResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [origin, setOrigin] = useState(
-    'https://superb-manifestation-production-d9b831be.up.railway.app'
-  );
+  const [origin, setOrigin] = useState('https://www.onnurild.com');
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   useEffect(() => {

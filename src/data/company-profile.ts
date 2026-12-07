@@ -51,7 +51,7 @@ export const COMPANY_PROFILE: CompanyProfile = {
   phonePlaceholder: true,
   whatsapp: '+82-10-0000-0000 (TBD)',
   whatsappPlaceholder: true,
-  email: 'export@onnurild.co.kr',
+  email: 'export@onnurild.com',
   emailPlaceholder: true,
   addressKo: '대한민국 경기도 (상세 공장 주소 입력 예정)',
   addressEn: 'Gyeonggi-do, Republic of Korea (Factory address to be updated)',
