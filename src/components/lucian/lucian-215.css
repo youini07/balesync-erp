@@ -290,6 +290,32 @@
   transform: translateY(-1px);
 }
 
+/* 첫 메시지 직후 WhatsApp · 이메일 1줄 자동 유도 카드 */
+.u215-lead-card {
+  margin-top: 2px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  border: 1px solid color-mix(in srgb, var(--ux-accent) 34%, var(--ux-line));
+  box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.28);
+  animation: u215-in 0.32s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+}
+
+/* 링크 복사 / 대화 복구 / 연락처 저장 미니 안내 바 */
+.u215-toast {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, #10b981 12%, var(--ux-surface));
+  color: var(--ux-ink);
+  border-bottom: 1px solid color-mix(in srgb, #10b981 30%, var(--ux-line));
+  flex-shrink: 0;
+}
+
 /* 입력 바 + 하단 2단 채널 탭 (레퍼런스 구조) */
 .u215-comp {
   padding: 8px 10px;
@@ -365,6 +391,7 @@
   .u215-ln-ic,
   .u215-wg,
   .u215-b,
+  .u215-lead-card,
   .u215-ty i {
     transition: none !important;
     animation: none !important;

@@ -350,6 +350,23 @@ export function getAdminChatSessionById(sessionId: string): AdminChatSessionDeta
   return hit ? toAdminDetail(hit) : null;
 }
 
+/**
+ * PIN 인증된 관리자 전용: 특정 상담방의 기기 간 이어하기 URL 해시(`#chat_resume=<id>.<token>`) 생성
+ * - 평소 상담방 목록·상세·SSE 응답에는 `visitorToken`을 노출하지 않고,
+ *   사장님이 명시적으로 '이어하기 링크 복사'를 눌렀을 때만 단건 반환합니다.
+ */
+export function getAdminChatResumeHash(sessionId: string): {
+  refNo: string;
+  resumeHash: string;
+} | null {
+  const hit = getHub().sessions.find((s) => s.id === sessionId);
+  if (!hit) return null;
+  return {
+    refNo: hit.refNo,
+    resumeHash: `#chat_resume=${encodeURIComponent(`${hit.id}.${hit.visitorToken}`)}`,
+  };
+}
+
 /** 바이어 토큰 검증 후 세션 반환 */
 export function verifyVisitorSession(
   sessionId: string,

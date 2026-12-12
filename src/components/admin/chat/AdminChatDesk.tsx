@@ -3,11 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
+  Check,
   CheckCircle2,
   Eye,
   Globe2,
   ImagePlus,
   Languages,
+  Link2,
   MessageCircle,
   RefreshCw,
   RotateCcw,
@@ -145,6 +147,7 @@ export function AdminChatDesk() {
 
   const [memoInput, setMemoInput] = useState('');
   const [savingMemo, setSavingMemo] = useState(false);
+  const [copiedResume, setCopiedResume] = useState(false);
   const [zoomImg, setZoomImg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -479,6 +482,52 @@ export function AdminChatDesk() {
     window.dispatchEvent(new CustomEvent('balesync-chat-refresh'));
   };
 
+  /** 바이어에게 보낼 수 있는 기기 간 대화 이어하기 보안 해시 링크 복사 */
+  const handleCopyVisitorResumeLink = async () => {
+    if (!detail) return;
+    try {
+      const res = await fetch('/api/chat/admin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-pin': adminPin,
+        },
+        body: JSON.stringify({ action: 'resume_link', sessionId: detail.id }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        refNo?: string;
+        resumeHash?: string;
+      };
+      if (!res.ok || !data.ok || !data.resumeHash) {
+        setFeedback('이어하기 링크 생성에 실패했습니다.');
+        return;
+      }
+      const fullUrl = `${window.location.origin}/${data.resumeHash}`;
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(fullUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = fullUrl;
+        ta.setAttribute('readonly', 'true');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedResume(true);
+      setFeedback(`바이어 대화 이어하기 링크(${data.refNo})가 복사되었습니다. WhatsApp·이메일로 바로 전달하세요.`);
+      setTimeout(() => {
+        setCopiedResume(false);
+        setFeedback(null);
+      }, 3200);
+    } catch {
+      setFeedback('링크 복사에 실패했습니다.');
+    }
+  };
+
   const handlePickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -720,6 +769,20 @@ export function AdminChatDesk() {
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyVisitorResumeLink()}
+                      className="h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer border"
+                      style={{
+                        background: 'var(--ux-surface)',
+                        borderColor: 'var(--ux-line)',
+                        color: copiedResume ? '#10b981' : 'var(--ux-accent)',
+                      }}
+                      title="바이어가 다른 기기에서도 이 채팅방을 바로 열 수 있는 보안 링크 복사"
+                    >
+                      {copiedResume ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                      <span>{copiedResume ? '링크 복사됨' : '이어하기 링크'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleToggleStatus()}

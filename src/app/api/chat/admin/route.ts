@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   appendAdminReply,
   deleteAdminChatSession,
+  getAdminChatResumeHash,
   getAdminChatSessionById,
   listAdminChatSessions,
   markAllChatsReadByAdmin,
@@ -106,6 +107,21 @@ export async function POST(req: NextRequest) {
         targetLang: tr.targetLang,
         provider: tr.provider,
       });
+    }
+
+    if (action === 'resume_link') {
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+      if (!sessionId) {
+        return NextResponse.json({ ok: false, error: '상담방 ID가 필요합니다.' }, { status: 400 });
+      }
+      const info = getAdminChatResumeHash(sessionId);
+      if (!info) {
+        return NextResponse.json({ ok: false, error: '상담방을 찾을 수 없습니다.' }, { status: 404 });
+      }
+      return NextResponse.json(
+        { ok: true, refNo: info.refNo, resumeHash: info.resumeHash },
+        { status: 200, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     if (action === 'retranslate') {

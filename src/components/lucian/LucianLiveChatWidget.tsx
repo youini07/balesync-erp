@@ -3,8 +3,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   Globe2,
   ImagePlus,
+  Link2,
   Mail,
   MessageCircle,
   Phone,
@@ -30,6 +32,52 @@ interface StoredVisitorCred {
 }
 
 const CHAT_CRED_KEY = 'onnurild-live-chat-cred-v1';
+const RESUME_HASH_PREFIX = '#chat_resume=';
+
+/** URL 해시(#chat_resume=<sessionId>.<visitorToken>)에서 이어하기 인증 정보를 안전하게 파싱 */
+function parseChatResumeHash(rawHash: string): StoredVisitorCred | null {
+  if (!rawHash || !rawHash.startsWith(RESUME_HASH_PREFIX)) return null;
+  try {
+    const decoded = decodeURIComponent(rawHash.slice(RESUME_HASH_PREFIX.length)).trim();
+    const dotIdx = decoded.lastIndexOf('.');
+    if (dotIdx <= 0 || dotIdx >= decoded.length - 1) return null;
+    const sessionId = decoded.slice(0, dotIdx).trim();
+    const visitorToken = decoded.slice(dotIdx + 1).trim();
+    if (!sessionId || !visitorToken || sessionId.length > 80 || visitorToken.length > 128) {
+      return null;
+    }
+    return { sessionId, visitorToken };
+  } catch {
+    return null;
+  }
+}
+
+/** 구형·인앱 브라우저까지 지원하는 클립보드 복사 헬퍼 */
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // 폴백으로 진행
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'true');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 interface WidgetCopy {
   openAria: string;
@@ -56,6 +104,16 @@ interface WidgetCopy {
   jumpForm: string;
   errSend: string;
   errImg: string;
+  leadTitle: string;
+  leadSub: string;
+  leadPh: string;
+  leadSaved: string;
+  dismissAria: string;
+  copyLinkTitle: string;
+  copyLinkBtn: string;
+  copiedToast: string;
+  resumedToast: string;
+  refLabel: string;
 }
 
 const WIDGET_COPY: Record<HomeLang, WidgetCopy> = {
@@ -85,6 +143,16 @@ const WIDGET_COPY: Record<HomeLang, WidgetCopy> = {
     jumpForm: '정식 견적 문의 폼으로 이동 →',
     errSend: '전송에 실패했습니다. 잠시 후 다시 시도해 주세요.',
     errImg: '이미지는 5MB 이하 사진 파일만 첨부할 수 있습니다.',
+    leadTitle: '부재 중에도 번역 답장을 받아보세요',
+    leadSub: 'WhatsApp 번호나 이메일을 남겨두시면 창을 닫으셔도 바로 연락드립니다.',
+    leadPh: 'WhatsApp / 전화번호 / 이메일 입력',
+    leadSaved: '연락처가 저장되었습니다! 답변 시 함께 안내드릴게요.',
+    dismissAria: '안내 닫기',
+    copyLinkTitle: '다른 기기에서 대화 이어하기 링크 복사',
+    copyLinkBtn: '대화 이어하기 링크 복사',
+    copiedToast: '이어하기 링크가 복사되었습니다 (PC·휴대폰에서 그대로 열림)',
+    resumedToast: '이전 상담 대화를 이어서 불러왔습니다.',
+    refLabel: '상담번호',
   },
   en: {
     openAria: 'Open live chat',
@@ -112,6 +180,16 @@ const WIDGET_COPY: Record<HomeLang, WidgetCopy> = {
     jumpForm: 'Go to Full Quote Form →',
     errSend: 'Failed to send. Please try again.',
     errImg: 'Please select an image file under 5MB.',
+    leadTitle: "Don't miss our reply when you leave",
+    leadSub: 'Leave your WhatsApp or email so our export desk can reach you anytime.',
+    leadPh: 'WhatsApp number or email...',
+    leadSaved: 'Contact saved! We will follow up directly.',
+    dismissAria: 'Dismiss prompt',
+    copyLinkTitle: 'Copy link to continue chat on another device',
+    copyLinkBtn: 'Copy Resume Chat Link',
+    copiedToast: 'Resume link copied — open on mobile or PC to continue.',
+    resumedToast: 'Your previous conversation has been restored.',
+    refLabel: 'Chat ID',
   },
   es: {
     openAria: 'Abrir chat en vivo',
@@ -139,6 +217,16 @@ const WIDGET_COPY: Record<HomeLang, WidgetCopy> = {
     jumpForm: 'Ir al formulario de cotización →',
     errSend: 'Error al enviar. Inténtelo de nuevo.',
     errImg: 'Seleccione una imagen menor a 5MB.',
+    leadTitle: 'No pierda nuestra respuesta al salir',
+    leadSub: 'Deje su WhatsApp o correo para continuar la cotización en cualquier momento.',
+    leadPh: 'Número de WhatsApp o correo...',
+    leadSaved: '¡Contacto guardado! Le responderemos enseguida.',
+    dismissAria: 'Cerrar aviso',
+    copyLinkTitle: 'Copiar enlace para continuar en otro dispositivo',
+    copyLinkBtn: 'Copiar enlace del chat',
+    copiedToast: 'Enlace copiado — ábralo en su móvil o PC para continuar.',
+    resumedToast: 'Se ha restaurado su conversación anterior.',
+    refLabel: 'ID Chat',
   },
   th: {
     openAria: 'เปิดแชทสอบถามสด',
@@ -166,6 +254,16 @@ const WIDGET_COPY: Record<HomeLang, WidgetCopy> = {
     jumpForm: 'ไปที่แบบฟอร์มขอใบเสนอราคา →',
     errSend: 'ส่งข้อความไม่สำเร็จ กรุณาลองอีกครั้ง',
     errImg: 'กรุณาเลือกไฟล์รูปภาพขนาดไม่เกิน 5MB',
+    leadTitle: 'ไม่พลาดคำตอบแม้ปิดหน้าเว็บ',
+    leadSub: 'ฝากเบอร์ WhatsApp / LINE หรืออีเมลไว้ ทีมส่งออกจะติดต่อกลับทันทีครับ',
+    leadPh: 'กรอก WhatsApp / LINE / อีเมล...',
+    leadSaved: 'บันทึกช่องทางติดต่อแล้วครับ! เราจะรีบตอบกลับให้ครับ',
+    dismissAria: 'ปิดคำแนะนำ',
+    copyLinkTitle: 'คัดลอกลิงก์เพื่อคุยต่อบนอุปกรณ์อื่น',
+    copyLinkBtn: 'คัดลอกลิงก์คุยต่อ (มือถือ/PC)',
+    copiedToast: 'คัดลอกลิงก์แล้ว — เปิดบนมือถือหรือ PC เพื่อดูแชทเดิมต่อได้เลย',
+    resumedToast: 'กู้คืนประวัติการสนทนาเดิมเรียบร้อยแล้วครับ',
+    refLabel: 'รหัสแชท',
   },
 };
 
@@ -262,6 +360,24 @@ export function LucianLiveChatWidget({
 
   const [visitorName, setVisitorName] = useState('');
   const [visitorContact, setVisitorContact] = useState('');
+  const [quickContactInput, setQuickContactInput] = useState('');
+  const [savingQuickContact, setSavingQuickContact] = useState(false);
+  const [leadDismissed, setLeadDismissed] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [infoToast, setInfoToast] = useState<string | null>(null);
+
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((msg: string, ms = 3200) => {
+    setInfoToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setInfoToast(null), ms);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const listEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -269,52 +385,101 @@ export function LucianLiveChatWidget({
   const openRef = useRef(open);
   openRef.current = open;
 
-  // 기존 상담 세션 복구 (있을 때만 가볍게 조회, 없으면 서버 호출 0건)
+  // 기존 상담 세션 복구 + 다른 기기 이어하기 해시(#chat_resume=...) 자동 복원
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(CHAT_CRED_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<StoredVisitorCred>;
-      if (!parsed.sessionId || !parsed.visitorToken) return;
-      const saved: StoredVisitorCred = {
-        sessionId: parsed.sessionId,
-        visitorToken: parsed.visitorToken,
-      };
-      setCred(saved);
+    let cancelled = false;
 
-      void (async () => {
-        try {
-          const res = await fetch(
-            `/api/chat/session?id=${encodeURIComponent(saved.sessionId)}`,
-            {
-              cache: 'no-store',
-              headers: { 'x-visitor-token': saved.visitorToken },
-            }
-          );
-          if (!res.ok) {
-            if (res.status === 403 || res.status === 401) {
-              window.localStorage.removeItem(CHAT_CRED_KEY);
-              setCred(null);
-            }
-            return;
+    const loadSessionByCred = async (
+      target: StoredVisitorCred,
+      opts: { fromResumeLink: boolean }
+    ): Promise<boolean> => {
+      try {
+        const res = await fetch(
+          `/api/chat/session?id=${encodeURIComponent(target.sessionId)}`,
+          {
+            cache: 'no-store',
+            headers: { 'x-visitor-token': target.visitorToken },
           }
-          const data = (await res.json()) as {
-            ok?: boolean;
-            session?: VisitorChatSessionView;
-          };
-          if (data.ok && data.session) {
-            setSession(data.session);
-            setUnreadCount(data.session.unreadByVisitor || 0);
-            if (data.session.visitorName) setVisitorName(data.session.visitorName);
-            if (data.session.visitorContact) setVisitorContact(data.session.visitorContact);
+        );
+        if (!res.ok) {
+          if (!opts.fromResumeLink && (res.status === 403 || res.status === 401)) {
+            window.localStorage.removeItem(CHAT_CRED_KEY);
+            if (!cancelled) setCred(null);
           }
-        } catch {
-          // 오프라인 무시
+          return false;
         }
-      })();
-    } catch {
-      // 스토리지 차단 환경 무시
-    }
+        const data = (await res.json()) as {
+          ok?: boolean;
+          session?: VisitorChatSessionView;
+        };
+        if (cancelled || !data.ok || !data.session) return false;
+
+        setCred(target);
+        setSession(data.session);
+        if (data.session.visitorName) setVisitorName(data.session.visitorName);
+        if (data.session.visitorContact) setVisitorContact(data.session.visitorContact);
+
+        if (opts.fromResumeLink) {
+          try {
+            window.localStorage.setItem(CHAT_CRED_KEY, JSON.stringify(target));
+          } catch {
+            // 프라이빗 모드 무시
+          }
+          setActiveTab('chat');
+          setOpen(true);
+          setUnreadCount(0);
+          showToast(WIDGET_COPY[lang].resumedToast, 4000);
+          void fetch('/api/chat/session', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-visitor-token': target.visitorToken,
+            },
+            body: JSON.stringify({ sessionId: target.sessionId, markRead: true }),
+          }).catch(() => {});
+        } else {
+          setUnreadCount(data.session.unreadByVisitor || 0);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    void (async () => {
+      // 1순위: URL 해시(#chat_resume=...)로 들어온 경우 즉시 주소창에서 제거 후 안전 복원
+      const resumeCred = parseChatResumeHash(window.location.hash);
+      if (resumeCred) {
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch {
+          // 무시
+        }
+        const restored = await loadSessionByCred(resumeCred, { fromResumeLink: true });
+        if (restored) return;
+      }
+
+      // 2순위: 같은 브라우저 localStorage에 저장된 기존 상담방 복구 (없으면 서버 호출 0건)
+      try {
+        const raw = window.localStorage.getItem(CHAT_CRED_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Partial<StoredVisitorCred>;
+        if (!parsed.sessionId || !parsed.visitorToken) return;
+        const saved: StoredVisitorCred = {
+          sessionId: parsed.sessionId,
+          visitorToken: parsed.visitorToken,
+        };
+        if (!cancelled) setCred(saved);
+        await loadSessionByCred(saved, { fromResumeLink: false });
+      } catch {
+        // 스토리지 차단 환경 무시
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 세션이 활성화되어 있을 때만 전용 바이어 SSE 구독 (사무실 답장 실시간 수신)
@@ -515,22 +680,92 @@ export function LucianLiveChatWidget({
     e.preventDefault();
     const activeCred = await ensureSession();
     if (!activeCred) return;
-    await fetch('/api/chat/session', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-visitor-token': activeCred.visitorToken,
-      },
-      body: JSON.stringify({
-        sessionId: activeCred.sessionId,
-        visitorName: visitorName.trim(),
-        visitorContact: visitorContact.trim(),
-      }),
-    }).catch(() => {});
+    try {
+      const res = await fetch('/api/chat/session', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-visitor-token': activeCred.visitorToken,
+        },
+        body: JSON.stringify({
+          sessionId: activeCred.sessionId,
+          visitorName: visitorName.trim(),
+          visitorContact: visitorContact.trim(),
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; session?: VisitorChatSessionView };
+        if (data.ok && data.session) {
+          setSession(data.session);
+          if (data.session.visitorContact) {
+            setLeadDismissed(true);
+            showToast(t.leadSaved);
+          }
+        }
+      }
+    } catch {
+      // 무시
+    }
     setShowProfileBar(false);
   };
 
+  /** 첫 메시지 직후 1줄 연락처 유도 카드 저장 */
+  const handleQuickSaveContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const contactVal = quickContactInput.trim();
+    if (!contactVal || !cred || savingQuickContact) return;
+    setSavingQuickContact(true);
+    try {
+      const res = await fetch('/api/chat/session', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-visitor-token': cred.visitorToken,
+        },
+        body: JSON.stringify({
+          sessionId: cred.sessionId,
+          visitorContact: contactVal,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; session?: VisitorChatSessionView };
+        if (data.ok && data.session) {
+          setSession(data.session);
+        }
+        setVisitorContact(contactVal);
+        setQuickContactInput('');
+        setLeadDismissed(true);
+        showToast(t.leadSaved);
+      }
+    } catch {
+      // 무시
+    } finally {
+      setSavingQuickContact(false);
+    }
+  };
+
+  /** 다른 기기에서 그대로 이어볼 수 있는 보안 해시 링크 복사 */
+  const handleCopyResumeLink = async () => {
+    if (!cred) return;
+    const url = `${window.location.origin}/${RESUME_HASH_PREFIX}${encodeURIComponent(
+      `${cred.sessionId}.${cred.visitorToken}`
+    )}`;
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setCopiedLink(true);
+      showToast(t.copiedToast, 3600);
+      setTimeout(() => setCopiedLink(false), 2400);
+    }
+  };
+
   const messages = session?.messages ?? [];
+  const hasVisitorSent = messages.some((m) => m.sender === 'VISITOR');
+  const showQuickContactCard =
+    activeTab === 'chat' &&
+    Boolean(cred) &&
+    hasVisitorSent &&
+    !session?.visitorContact &&
+    !leadDismissed;
 
   return (
     <>
@@ -562,16 +797,35 @@ export function LucianLiveChatWidget({
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              {activeTab === 'chat' && cred && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyResumeLink()}
+                  title={t.copyLinkTitle}
+                  aria-label={t.copyLinkTitle}
+                  tabIndex={open ? 0 : -1}
+                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                  style={{ color: copiedLink ? '#10b981' : 'var(--ux-ink-3)' }}
+                >
+                  {copiedLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+                </button>
+              )}
               {activeTab === 'chat' && (
                 <button
                   type="button"
                   onClick={() => setShowProfileBar((v) => !v)}
                   title={t.profileBtn}
                   tabIndex={open ? 0 : -1}
-                  className="w-8 h-8 rounded-lg inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                  className="relative w-8 h-8 rounded-lg inline-flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                   style={{ color: showProfileBar ? 'var(--ux-accent)' : 'var(--ux-ink-3)' }}
                 >
                   <UserRound className="w-4 h-4" />
+                  {session?.visitorContact && (
+                    <span
+                      className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500"
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               )}
               <button
@@ -630,7 +884,38 @@ export function LucianLiveChatWidget({
                   {t.saveProfile}
                 </button>
               </div>
+              {cred && session && (
+                <div
+                  className="pt-1.5 mt-1 border-t flex items-center justify-between gap-2 text-[11px]"
+                  style={{ borderColor: 'var(--ux-line)' }}
+                >
+                  <span className="font-mono opacity-75 truncate">
+                    {t.refLabel}: <strong>{session.refNo}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyResumeLink()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold cursor-pointer shrink-0 border"
+                    style={{
+                      background: 'var(--ux-surface)',
+                      borderColor: 'var(--ux-line)',
+                      color: copiedLink ? '#10b981' : 'var(--ux-accent)',
+                    }}
+                  >
+                    {copiedLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                    <span>{t.copyLinkBtn}</span>
+                  </button>
+                </div>
+              )}
             </form>
+          )}
+
+          {/* 복사/복구/저장 미니 안내 토스트 */}
+          {infoToast && activeTab === 'chat' && (
+            <div className="u215-toast" role="status" aria-live="polite">
+              <Check className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+              <span>{infoToast}</span>
+            </div>
           )}
 
           {/* 탭 1: 실시간 상담 채팅 */}
@@ -727,6 +1012,63 @@ export function LucianLiveChatWidget({
                     <i />
                     <i />
                   </div>
+                )}
+
+                {/* 첫 메시지 직후 WhatsApp · 이메일 1줄 자동 유도 카드 */}
+                {showQuickContactCard && (
+                  <form
+                    onSubmit={(e) => void handleQuickSaveContact(e)}
+                    className="u215-lead-card"
+                    data-testid="chat-contact-nudge"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[11.5px] font-extrabold leading-snug">
+                          {t.leadTitle}
+                        </div>
+                        <div
+                          className="text-[10.5px] leading-snug mt-0.5"
+                          style={{ color: 'var(--ux-ink-2)' }}
+                        >
+                          {t.leadSub}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLeadDismissed(true)}
+                        aria-label={t.dismissAria}
+                        tabIndex={open ? 0 : -1}
+                        className="p-0.5 rounded opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-2">
+                      <input
+                        type="text"
+                        value={quickContactInput}
+                        onChange={(e) => setQuickContactInput(e.target.value)}
+                        placeholder={t.leadPh}
+                        maxLength={100}
+                        tabIndex={open ? 0 : -1}
+                        className="flex-1 min-w-0 h-8 px-2.5 rounded-lg text-[11.5px] border outline-none"
+                        style={{
+                          background: 'var(--ux-surface-2)',
+                          borderColor: 'var(--ux-line)',
+                          color: 'var(--ux-ink)',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={!quickContactInput.trim() || savingQuickContact}
+                        tabIndex={open ? 0 : -1}
+                        className="h-8 px-2.5 rounded-lg text-[11px] font-bold text-white cursor-pointer shrink-0 disabled:opacity-45"
+                        style={{ background: 'var(--ux-accent)' }}
+                      >
+                        {t.saveProfile}
+                      </button>
+                    </div>
+                  </form>
                 )}
 
                 {errMsg && (
