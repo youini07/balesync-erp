@@ -7,6 +7,7 @@ import {
   LucianExportMarquee,
   LucianFaqAccordion,
   LucianInquiryForm,
+  LucianLiveChatWidget,
   LucianPhotoAccordion,
   type FaqAccordionItem,
   type HomeInquiryType,
@@ -449,6 +450,12 @@ export function HomePageClient({
           </button>
         </div>
       )}
+      {/* 우측 하단 실시간 자동 번역 상담 채팅 위젯 (Lucian #215) */}
+      <LucianLiveChatWidget
+        lang={lang}
+        selectedCodes={selectedCodes}
+        onJumpContactForm={() => jumpToContact('EXPORT')}
+      />
     </div>
   );
 }

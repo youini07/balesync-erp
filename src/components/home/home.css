@@ -195,6 +195,13 @@ html {
   padding: 8px 10px 8px 18px;
 }
 
+/* 모바일 375px에서 우측 하단 채팅 런처 버튼과 견적 바 겹침 방지 */
+@media (max-width: 639px) {
+  .onnuri-quote-dock {
+    bottom: 84px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

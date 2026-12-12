@@ -6,10 +6,15 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import type { NextRequest } from 'next/server';
 import {
+  listAllChatSessionsRaw,
+  replaceAllChatSessions,
+} from '@/lib/server/chat-store';
+import {
   listInquiries,
   replaceAllInquiries,
   type WebsiteInquiry,
 } from '@/lib/server/inquiry-store';
+import type { ChatSession } from '@/types/chat';
 import {
   commitServerSnapshot,
   getServerSnapshot,
@@ -116,6 +121,8 @@ export interface BaleSyncBackupArchive {
   counts: BackupArchiveCounts;
   snapshot: BaleSyncStateSnapshot;
   inquiries: WebsiteInquiry[];
+  /** 선택 필드: 실시간 상담 채팅 세션 이력 (기존 백업 파일과 100% 하위 호환) */
+  chats?: ChatSession[];
 }
 
 declare global {
@@ -180,7 +187,8 @@ function writeSyncState(next: BackupSyncState): void {
 export function computeLiveDataFingerprint(): string {
   const snapshot = getServerSnapshot();
   const inquiries = listInquiries();
-  return sha256Hex(JSON.stringify({ snapshot, inquiries }));
+  const chats = listAllChatSessionsRaw();
+  return sha256Hex(JSON.stringify({ snapshot, inquiries, chats }));
 }
 
 /** KST 기준 5분 단위 내림 슬롯 키 (예: '0000', '0005', ..., '2355' — 24시간 288슬롯 순환) */
@@ -833,6 +841,7 @@ export function appendBackupRun(
 export function buildBackupArchive(): BaleSyncBackupArchive {
   const snapshot = getServerSnapshot();
   const inquiries = listInquiries();
+  const chats = listAllChatSessionsRaw();
   return {
     format: ARCHIVE_FORMAT,
     createdAt: new Date().toISOString(),
@@ -853,6 +862,7 @@ export function buildBackupArchive(): BaleSyncBackupArchive {
     },
     snapshot,
     inquiries,
+    chats,
   };
 }
 
@@ -1326,6 +1336,7 @@ export async function parseBackupBuffer(
 ): Promise<{
   snapshot: BaleSyncStateSnapshot;
   inquiries: WebsiteInquiry[] | null;
+  chats: ChatSession[] | null;
   sourceFormat: 'enc' | 'gz' | 'json';
   createdAt: string | null;
 }> {
@@ -1380,6 +1391,7 @@ export async function parseBackupBuffer(
     return {
       snapshot: arch.snapshot,
       inquiries: Array.isArray(arch.inquiries) ? arch.inquiries : null,
+      chats: Array.isArray(arch.chats) ? arch.chats : null,
       sourceFormat,
       createdAt: typeof arch.createdAt === 'string' ? arch.createdAt : null,
     };
@@ -1390,6 +1402,7 @@ export async function parseBackupBuffer(
     return {
       snapshot: parsed,
       inquiries: null,
+      chats: null,
       sourceFormat,
       createdAt: null,
     };
@@ -1461,6 +1474,9 @@ export async function restoreFromBackupBuffer(params: {
     const replaced = replaceAllInquiries(decoded.inquiries);
     inquiriesRestored = true;
     inquiryCount = replaced.length;
+  }
+  if (decoded.chats) {
+    replaceAllChatSessions(decoded.chats);
   }
 
   const counts: BackupArchiveCounts = {

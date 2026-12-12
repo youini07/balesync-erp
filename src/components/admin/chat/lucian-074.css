@@ -1,0 +1,144 @@
+/* Lucian UX/UI Prompt #074 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#074 */
+/* ERP 헤더 실시간 채팅 알림 벨 & 드롭다운 (.u074 모션 보존) */
+
+.u074-wrap {
+  position: relative;
+}
+
+.u074-bell {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ux-line);
+  padding: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--ux-surface-2);
+  color: var(--ux-ink);
+  cursor: pointer;
+  transition: transform 0.25s var(--ux-spring), border-color 0.18s;
+}
+
+.u074-bell:hover {
+  border-color: var(--ux-accent);
+}
+
+.u074-bell:active {
+  transform: scale(0.91);
+}
+
+.u074-bell:focus-visible {
+  outline: 2px solid var(--ux-accent);
+  outline-offset: 2px;
+}
+
+.u074-bell svg {
+  width: 17px;
+  height: 17px;
+  transform-origin: 50% 15%;
+}
+
+.u074-bell.ring svg {
+  animation: u074-ring 0.9s var(--ux-ease);
+}
+
+@keyframes u074-ring {
+  10% { transform: rotate(18deg); }
+  25% { transform: rotate(-16deg); }
+  40% { transform: rotate(12deg); }
+  55% { transform: rotate(-8deg); }
+  70% { transform: rotate(4deg); }
+}
+
+.u074-badge {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ff5a6e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 850;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--ux-surface);
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.4s var(--ux-spring);
+}
+
+.u074-badge.zero {
+  transform: scale(0);
+}
+
+.u074-pan {
+  position: absolute;
+  right: 0;
+  top: 44px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: 460px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  box-shadow:
+    0 0 0 1px var(--ux-line),
+    0 24px 48px -20px rgba(0, 0, 0, 0.45);
+  transform-origin: calc(100% - 18px) -8px;
+  transition: transform 0.38s var(--ux-spring), opacity 0.22s;
+  z-index: 60;
+  overflow: hidden;
+}
+
+.u074-wrap.is-closed .u074-pan {
+  transform: scale(0.45);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.24s var(--ux-ease), opacity 0.18s;
+}
+
+/* 우측 상단 실시간 채팅 팝업 토스트 */
+.u074-toast-stack {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.u074-toast {
+  pointer-events: auto;
+  border-radius: 16px;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  border: 1px solid color-mix(in srgb, var(--ux-accent) 45%, var(--ux-line));
+  box-shadow: 0 20px 44px -16px rgba(0, 0, 0, 0.55);
+  padding: 12px 14px;
+  animation: u074-toast-in 0.38s var(--ux-spring) backwards;
+}
+
+@keyframes u074-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u074-bell,
+  .u074-bell svg,
+  .u074-badge,
+  .u074-pan,
+  .u074-toast {
+    animation: none !important;
+    transition: none !important;
+  }
+}

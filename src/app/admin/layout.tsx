@@ -16,6 +16,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageCircle,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -30,6 +31,7 @@ import {
 import { OnnuriBrandMark } from '@/components/brand/OnnuriBrandMark';
 import { LucianThemeToggle } from '@/components/lucian';
 import { AdminLoginGate } from '@/components/admin/auth/AdminLoginGate';
+import { AdminChatNotifier } from '@/components/admin/chat/AdminChatNotifier';
 import { AdminSettingsModal } from '@/components/admin/settings/AdminSettingsModal';
 import { BaleSyncProvider, useBaleSync } from '@/lib/store/balesync-store';
 import { getExpiryStatus } from '@/lib/utils/hr-calc';
@@ -62,6 +64,7 @@ const ROUTE_TITLES: Record<string, { ko: string; en: string }> = {
   '/admin/calendar': { ko: '일정 캘린더', en: 'Schedule Calendar' },
   '/admin/finance': { ko: '매출 · 손익 관리', en: 'Revenue & P&L' },
   '/admin/employees': { ko: '직원 · 비자 · 급여', en: 'Employees & Payroll' },
+  '/admin/chat': { ko: '실시간 상담 채팅', en: 'Live Buyer Chat' },
   '/admin/inquiries': { ko: '홈페이지 문의함', en: 'Website Inquiries' },
   '/admin/production': { ko: '일일 생산 관제', en: 'Daily Production' },
   '/admin/inventory': { ko: '현재고 및 자산 현황', en: 'Current Inventory' },
@@ -113,6 +116,14 @@ function AdminLayoutInner({
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newInquiryCount, setNewInquiryCount] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+
+  const activeAdminPin = useMemo(() => {
+    if (!adminRole) return '';
+    return adminRole === 'OWNER'
+      ? state.organization.security_pin?.trim() || '1234'
+      : state.organization.staff_pin?.trim() || '0000';
+  }, [adminRole, state.organization.security_pin, state.organization.staff_pin]);
 
   const navWrapRef = useRef<HTMLDivElement>(null);
   const activeIndicatorRef = useRef<HTMLDivElement>(null);
@@ -257,6 +268,14 @@ function AdminLayoutInner({
             alert: navStats.hrAlertCount > 0,
           },
           {
+            href: '/admin/chat',
+            ko: '실시간 상담 채팅',
+            en: 'Live Buyer Chat',
+            icon: MessageCircle,
+            countText: unreadChatCount > 0 ? `!${unreadChatCount}` : undefined,
+            alert: unreadChatCount > 0,
+          },
+          {
             href: '/admin/inquiries',
             ko: '홈페이지 문의함',
             en: 'Website Inquiries',
@@ -337,7 +356,7 @@ function AdminLayoutInner({
         ],
       },
     ],
-    [adminRole, navStats, newInquiryCount]
+    [adminRole, navStats, newInquiryCount, unreadChatCount]
   );
 
   const activeHref = useMemo(() => {
@@ -844,7 +863,13 @@ function AdminLayoutInner({
               aria-hidden="true"
             />
 
-            {/* 그룹 2: 테마 + 계정 */}
+            {/* 그룹 2: 실시간 채팅 알림벨(#074) + 테마 + 계정 */}
+            {activeAdminPin && (
+              <AdminChatNotifier
+                adminPin={activeAdminPin}
+                onUnreadChange={setUnreadChatCount}
+              />
+            )}
             <LucianThemeToggle />
 
             <div

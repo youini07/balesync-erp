@@ -94,6 +94,11 @@ export {
 } from './LucianExportMarquee';
 
 export {
+  LucianLiveChatWidget,
+  type LucianLiveChatWidgetProps,
+} from './LucianLiveChatWidget';
+
+export {
   LucianPhotoAccordion,
   type LucianPhotoAccordionProps,
   type PhotoAccordionPanel,
@@ -317,5 +322,23 @@ export const LUCIAN_PORTED_ELEMENTS: readonly LucianPortedElementMeta[] = [
     adaptationSummary:
       '딥 차콜 × 샴페인 골드 브랜드 팔레트, 포인터 추적 글로우 및 빛줄기 셔머 버튼 모션 보존',
     url: 'https://lucianlabs.dev/uxui-prompt/#425',
+  },
+  {
+    id: '215',
+    titleKo: '말풍선에서 펼쳐지는 상담 채팅',
+    component: 'LucianLiveChatWidget',
+    usedIn: ['/'],
+    adaptationSummary:
+      '홈페이지 우측 하단 실시간 자동 번역 상담 채팅, 원본+번역 동시 표시, 사진 첨부 및 WhatsApp 채널 전환 탭으로 적응',
+    url: 'https://lucianlabs.dev/uxui-prompt/#215',
+  },
+  {
+    id: '074',
+    titleKo: '알림 벨과 드롭다운',
+    component: 'AdminChatNotifier',
+    usedIn: ['/admin/*'],
+    adaptationSummary:
+      'ERP 상단 헤더 실시간 채팅 알림벨, 흔들림 애니메이션·미읽음 배지·번역 미리보기 토스트·차임벨·OS 푸시 연동',
+    url: 'https://lucianlabs.dev/uxui-prompt/#074',
   },
 ] as const;
