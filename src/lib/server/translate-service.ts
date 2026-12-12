@@ -8,11 +8,13 @@ import type { TranslationProvider } from '@/types/chat';
  *    실제 메시지 문자의 언어를 자동 감지(detectedLang)해 한국어(ko)로 즉시 번역합니다.
  * 2. 사무실이 한국어로 답장하면 방금 감지된 바이어의 언어(targetLang)로 자동 번역해 전송합니다.
  * 3. 엔진 우선순위:
- *    - 1순위: GEMINI_API_KEY 설정 시 Google Gemini 2.0/2.5 Flash 무역 전문 번역 (베일·보루·FOB·40ft HQ 업계 용어 최적화)
+ *    - 1순위: GEMINI_API_KEY 설정 시 Google Gemini 3.5 Flash-Lite 무역 전문 번역 (베일·보루·FOB·40ft HQ 업계 용어 최적화)
  *    - 2순위(기본 · 추가 비용 $0 · 키 불필요): Google Translate 공개 GTX → MyMemory 2중 무료 폴백
  *    - 3순위(무중단 안전장치): 모든 외부 호출이 타임아웃/실패해도 채팅 전송 자체는 100% 성공!
  */
 
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_TIMEOUT_MS = 6500;
 const TRANSLATE_TIMEOUT_MS = 4500;
 const MAX_CACHE_SIZE = 1000;
 
@@ -95,7 +97,92 @@ export function guessLanguageLocal(text: string, hintLang?: string): string {
   return 'en';
 }
 
-/** 1순위: Google Gemini Flash 무역 전문 번역 (GEMINI_API_KEY 설정 시 자동 활성) */
+interface GeminiResponsePayload {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        text?: string;
+        thought?: boolean;
+      }>;
+    };
+  }>;
+}
+
+/** 환경변수에서 Gemini 모델 ID를 안전하게 읽어옵니다 (따옴표/공백 제거 + 최신 기본값 적용). */
+export function resolveGeminiModel(): string {
+  const raw = (process.env.GEMINI_TRANSLATE_MODEL || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/^models\//i, '');
+  return raw || DEFAULT_GEMINI_MODEL;
+}
+
+/**
+ * 세대별 Gemini 추론(Thinking) 최소화 설정 생성
+ * - 채팅 번역은 깊은 추론보다 초저지연·정확한 JSON 출력이 중요하므로 모델 세대에 맞춰 추론을 최소화합니다.
+ * - 구버전 모델에 thinkingConfig를 보내면 HTTP 400(INVALID_ARGUMENT)이 발생하므로 지원 모델만 조건부 적용합니다.
+ */
+export function buildGeminiThinkingConfig(
+  model: string
+): Record<string, unknown> | undefined {
+  const lower = model.trim().toLowerCase();
+  if (lower.startsWith('gemini-3')) {
+    return { thinkingLevel: 'minimal' };
+  }
+  if (lower.startsWith('gemini-2.5')) {
+    return { thinkingBudget: 0 };
+  }
+  return undefined;
+}
+
+/** Gemini 응답 parts 중 내부 추론(thought: true)을 제외하고 실제 출력 텍스트만 안전하게 추출합니다. */
+export function extractGeminiResponseText(data: GeminiResponsePayload): string {
+  const parts = data.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return '';
+  return parts
+    .filter((part) => !part.thought && typeof part.text === 'string')
+    .map((part) => part.text as string)
+    .join('')
+    .trim();
+}
+
+async function requestGeminiGenerateContent(params: {
+  apiKey: string;
+  model: string;
+  text: string;
+  systemInstruction: string;
+  thinkingConfig?: Record<string, unknown>;
+}): Promise<Response> {
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.1,
+    maxOutputTokens: 1024,
+    responseMimeType: 'application/json',
+  };
+  if (params.thinkingConfig) {
+    generationConfig.thinkingConfig = params.thinkingConfig;
+  }
+
+  // 공식 권장 헤더(x-goog-api-key)를 사용해 URL/프록시 로그에 API 키가 남지 않도록 보호합니다.
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(params.model)}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': params.apiKey,
+      },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: params.text }] }],
+        systemInstruction: { parts: [{ text: params.systemInstruction }] },
+        generationConfig,
+      }),
+    }
+  );
+}
+
+/** 1순위: Google Gemini 3.5 Flash-Lite 무역 전문 번역 (GEMINI_API_KEY 설정 시 자동 활성) */
 async function translateWithGemini(params: {
   text: string;
   targetLang: string;
@@ -104,7 +191,7 @@ async function translateWithGemini(params: {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
   if (!apiKey) return null;
 
-  const model = (process.env.GEMINI_TRANSLATE_MODEL || 'gemini-2.0-flash').trim();
+  const model = resolveGeminiModel();
   const target = normalizeLangCode(params.targetLang);
 
   const systemInstruction = [
@@ -117,30 +204,28 @@ async function translateWithGemini(params: {
   ].join(' ');
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: params.text }] }],
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 512,
-            responseMimeType: 'application/json',
-          },
-        }),
-      }
-    );
+    const thinkingConfig = buildGeminiThinkingConfig(model);
+    let res = await requestGeminiGenerateContent({
+      apiKey,
+      model,
+      text: params.text,
+      systemInstruction,
+      thinkingConfig,
+    });
+
+    // 특정 모델/버전에서 thinkingConfig가 HTTP 400을 유발할 경우 1회 안전 재시도합니다.
+    if (res.status === 400 && thinkingConfig) {
+      res = await requestGeminiGenerateContent({
+        apiKey,
+        model,
+        text: params.text,
+        systemInstruction,
+      });
+    }
 
     if (!res.ok) return null;
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    const data = (await res.json()) as GeminiResponsePayload;
+    const rawText = extractGeminiResponseText(data);
     if (!rawText) return null;
 
     const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
@@ -393,10 +478,12 @@ export async function translateChatText(params: {
 export function getTranslationEngineInfo(): {
   primaryEngine: 'gemini' | 'free-auto';
   geminiConfigured: boolean;
+  geminiModel: string | null;
 } {
   const hasGemini = Boolean((process.env.GEMINI_API_KEY || '').trim());
   return {
     primaryEngine: hasGemini ? 'gemini' : 'free-auto',
     geminiConfigured: hasGemini,
+    geminiModel: hasGemini ? resolveGeminiModel() : null,
   };
 }

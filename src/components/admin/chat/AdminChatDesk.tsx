@@ -126,7 +126,8 @@ export function AdminChatDesk() {
   const [engineInfo, setEngineInfo] = useState<{
     primaryEngine: 'gemini' | 'free-auto';
     geminiConfigured: boolean;
-  }>({ primaryEngine: 'free-auto', geminiConfigured: false });
+    geminiModel?: string | null;
+  }>({ primaryEngine: 'free-auto', geminiConfigured: false, geminiModel: null });
 
   const [loadingList, setLoadingList] = useState(true);
   const [filterMode, setFilterMode] = useState<'ALL' | 'UNREAD' | 'CLOSED'>('ALL');
@@ -168,7 +169,11 @@ export function AdminChatDesk() {
           ok?: boolean;
           sessions?: AdminChatSessionSummary[];
           detail?: AdminChatSessionDetail | null;
-          engine?: { primaryEngine: 'gemini' | 'free-auto'; geminiConfigured: boolean };
+          engine?: {
+            primaryEngine: 'gemini' | 'free-auto';
+            geminiConfigured: boolean;
+            geminiModel?: string | null;
+          };
         };
         if (!data.ok) return;
         const list = data.sessions ?? [];
@@ -506,7 +511,10 @@ export function AdminChatDesk() {
             {engineInfo.geminiConfigured ? (
               <>
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Gemini AI 양방향 무역 번역 활성</span>
+                <span>
+                  Gemini AI 양방향 무역 번역 활성
+                  {engineInfo.geminiModel ? ` · ${engineInfo.geminiModel}` : ''}
+                </span>
               </>
             ) : (
               <>
